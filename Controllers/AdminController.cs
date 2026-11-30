@@ -1076,6 +1076,91 @@ namespace ShoppingApp.Controllers
             return RedirectToAction("Coupons");
         }
 
+        public IActionResult EditCoupon(int id)
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+
+            var coupon = _db.Coupons.Find(id);
+            if (coupon == null)
+            {
+                TempData["Error"] = "That coupon no longer exists.";
+                return RedirectToAction("Coupons");
+            }
+            return View(coupon);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult EditCoupon(
+            int id,
+            string? description,
+            string? discountType,
+            decimal value,
+            decimal minOrderAmount,
+            decimal? maxDiscountAmount,
+            int? maxUses,
+            DateTime? startsAt,
+            DateTime? endsAt,
+            bool isActive = false)
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+
+            var coupon = _db.Coupons.Find(id);
+            if (coupon == null)
+            {
+                TempData["Error"] = "That coupon no longer exists.";
+                return RedirectToAction("Coupons");
+            }
+
+            var type = string.Equals(discountType, "fixed", StringComparison.OrdinalIgnoreCase)
+                ? "fixed"
+                : "percent";
+            if (value <= 0)
+            {
+                TempData["Error"] = "Discount value must be greater than zero.";
+                return RedirectToAction("EditCoupon", new { id });
+            }
+            if (type == "percent" && value > 100)
+            {
+                TempData["Error"] = "Percentage discount cannot be more than 100%.";
+                return RedirectToAction("EditCoupon", new { id });
+            }
+
+            if (minOrderAmount < 0) minOrderAmount = 0;
+            if (maxDiscountAmount is <= 0) maxDiscountAmount = null;
+            if (maxUses is <= 0) maxUses = null;
+
+            if (maxUses.HasValue && maxUses.Value < coupon.UsedCount)
+            {
+                TempData["Error"] = $"Usage limit cannot be lower than the {coupon.UsedCount} use(s) already recorded.";
+                return RedirectToAction("EditCoupon", new { id });
+            }
+
+            if (startsAt.HasValue && endsAt.HasValue && endsAt.Value.Date < startsAt.Value.Date)
+            {
+                TempData["Error"] = "End date cannot be before the start date.";
+                return RedirectToAction("EditCoupon", new { id });
+            }
+
+            var cleanDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+            if (cleanDescription is { Length: > 160 })
+                cleanDescription = cleanDescription[..160];
+
+            coupon.Description = cleanDescription;
+            coupon.DiscountType = type;
+            coupon.Value = value;
+            coupon.MinOrderAmount = minOrderAmount;
+            coupon.MaxDiscountAmount = maxDiscountAmount;
+            coupon.MaxUses = maxUses;
+            coupon.StartsAt = startsAt?.Date;
+            coupon.EndsAt = endsAt?.Date;
+            coupon.IsActive = isActive;
+            _db.SaveChanges();
+
+            TempData["Success"] = $"Coupon {coupon.Code} updated.";
+            return RedirectToAction("Coupons");
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult ToggleCoupon(int id)

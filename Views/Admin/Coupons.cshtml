@@ -153,6 +153,10 @@ else
                             <span style="font-weight:700;color:@statusColor;">@status.ToUpperInvariant()</span>
                         </td>
                         <td class="admin-actions">
+                            <a href="/Admin/EditCoupon/@coupon.Id" class="btn-edit"
+                               title="Edit" aria-label="Edit coupon @coupon.Code">
+                                <i class="bi bi-pencil"></i>
+                            </a>
                             <form method="post" action="/Admin/ToggleCoupon/@coupon.Id" data-submit-guard data-guard-quiet>
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-edit"

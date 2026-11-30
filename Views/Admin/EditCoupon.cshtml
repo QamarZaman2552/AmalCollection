@@ -1,0 +1,82 @@
+@model ShoppingApp.Models.Coupon
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admin — Edit coupon";
+    ViewData["SidebarActive"] = "coupons";
+}
+
+<div class="admin-header">
+    <h1 class="section-title"><i class="bi bi-pencil-square"></i> Edit coupon</h1>
+    <div class="admin-header-actions">
+        <a href="/Admin/Coupons" class="btn-glass"><i class="bi bi-arrow-left"></i> Back to coupons</a>
+    </div>
+</div>
+
+<div class="form-card">
+    <form method="post" action="/Admin/EditCoupon/@Model.Id" class="admin-form" data-submit-guard data-guard-label="Saving changes…">
+        @Html.AntiForgeryToken()
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label for="editCouponCode">Code</label>
+                <input type="text" id="editCouponCode" value="@Model.Code" readonly />
+                <small class="text-muted">Codes cannot be changed after creation because customers may already have them.</small>
+            </div>
+            <div class="form-group">
+                <label for="editCouponDescription">Description</label>
+                <input type="text" id="editCouponDescription" name="description" maxlength="160"
+                       value="@Model.Description" placeholder="Eid sale — 10% off" />
+            </div>
+            <div class="form-group">
+                <label for="editCouponType">Discount type *</label>
+                <select id="editCouponType" name="discountType" class="form-control">
+                    <option value="percent" selected="@(Model.DiscountType == "percent")">Percentage (%)</option>
+                    <option value="fixed" selected="@(Model.DiscountType == "fixed")">Fixed amount (PKR)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="editCouponValue">Value *</label>
+                <input type="number" id="editCouponValue" name="value" min="0.01" step="0.01" required
+                       value="@Model.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+            </div>
+            <div class="form-group">
+                <label for="editCouponMin">Minimum order (PKR)</label>
+                <input type="number" id="editCouponMin" name="minOrderAmount" min="0" step="1"
+                       value="@Model.MinOrderAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+            </div>
+            <div class="form-group">
+                <label for="editCouponMaxDiscount">Max discount (PKR)</label>
+                <input type="number" id="editCouponMaxDiscount" name="maxDiscountAmount" min="0" step="1"
+                       value="@(Model.MaxDiscountAmount?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
+                       placeholder="Optional cap for %" />
+            </div>
+            <div class="form-group">
+                <label for="editCouponMaxUses">Usage limit</label>
+                <input type="number" id="editCouponMaxUses" name="maxUses" min="1" step="1"
+                       value="@Model.MaxUses" placeholder="Unlimited" />
+                <small class="text-muted">Used @Model.UsedCount time(s) so far. Leave blank for unlimited.</small>
+            </div>
+            <div class="form-group">
+                <label for="editCouponStarts">Starts</label>
+                <input type="date" id="editCouponStarts" name="startsAt"
+                       value="@(Model.StartsAt?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="form-group">
+                <label for="editCouponEnds">Ends</label>
+                <input type="date" id="editCouponEnds" name="endsAt"
+                       value="@(Model.EndsAt?.ToString("yyyy-MM-dd"))" />
+            </div>
+        </div>
+
+        <label style="display:flex;gap:0.4rem;align-items:center;margin:0.5rem 0 1rem;">
+            <input type="checkbox" name="isActive" value="true" checked="@Model.IsActive" style="width:auto;" />
+            <input type="hidden" name="isActive" value="false" />
+            Active
+        </label>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn-primary">Save changes</button>
+            <a href="/Admin/Coupons" class="btn-glass">Cancel</a>
+        </div>
+    </form>
+</div>
