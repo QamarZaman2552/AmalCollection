@@ -392,7 +392,7 @@ namespace ShoppingApp.Controllers
                 .ToList();
 
             var sb = new StringBuilder();
-            sb.AppendLine("Order #,Date (PKT),Customer,Email,Phone,Address,Payment,Items,Quantity,Subtotal,Delivery,Total,Status");
+            sb.AppendLine("Order #,Date (PKT),Customer,Email,Phone,Address,Payment,Items,Quantity,Subtotal,Delivery,Discount,Coupon,Total,Status");
 
             foreach (var o in orders)
             {
@@ -417,6 +417,8 @@ namespace ShoppingApp.Controllers
                   .Append(Cell(o.OrderItems.Sum(oi => oi.Quantity).ToString(CultureInfo.InvariantCulture))).Append(',')
                   .Append(Cell(o.Subtotal.ToString("0.00", CultureInfo.InvariantCulture))).Append(',')
                   .Append(Cell(o.DeliveryCharge.ToString("0.00", CultureInfo.InvariantCulture))).Append(',')
+                  .Append(Cell(o.DiscountAmount.ToString("0.00", CultureInfo.InvariantCulture))).Append(',')
+                  .Append(Cell(o.CouponCode)).Append(',')
                   .Append(Cell(o.TotalAmount.ToString("0.00", CultureInfo.InvariantCulture))).Append(',')
                   .Append(Cell(o.Status))
                   .AppendLine();
@@ -983,6 +985,127 @@ namespace ShoppingApp.Controllers
                 TempData["Success"] = "Message marked as read!";
             }
             return RedirectToAction("Messages");
+        }
+
+        // ─── Coupons ──────────────────────────────────────────────
+        public IActionResult Coupons()
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+            var coupons = _db.Coupons
+                .OrderByDescending(c => c.CreatedAt)
+                .ToList();
+            return View(coupons);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult AddCoupon(
+            string? code,
+            string? description,
+            string? discountType,
+            decimal value,
+            decimal minOrderAmount,
+            decimal? maxDiscountAmount,
+            int? maxUses,
+            DateTime? startsAt,
+            DateTime? endsAt,
+            bool isActive = false)
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+
+            var normalized = (code ?? "").Trim().ToUpperInvariant();
+            var codeValid = normalized.Length is >= 3 and <= 32 &&
+                normalized.All(c => (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_');
+            if (!codeValid)
+            {
+                TempData["Error"] = "Coupon code must be 3-32 letters, numbers, hyphens or underscores.";
+                return RedirectToAction("Coupons");
+            }
+
+            if (_db.Coupons.Any(c => c.Code == normalized))
+            {
+                TempData["Error"] = $"Coupon {normalized} already exists.";
+                return RedirectToAction("Coupons");
+            }
+
+            var type = string.Equals(discountType, "fixed", StringComparison.OrdinalIgnoreCase)
+                ? "fixed"
+                : "percent";
+            if (value <= 0)
+            {
+                TempData["Error"] = "Discount value must be greater than zero.";
+                return RedirectToAction("Coupons");
+            }
+            if (type == "percent" && value > 100)
+            {
+                TempData["Error"] = "Percentage discount cannot be more than 100%.";
+                return RedirectToAction("Coupons");
+            }
+
+            if (minOrderAmount < 0) minOrderAmount = 0;
+            if (maxDiscountAmount is <= 0) maxDiscountAmount = null;
+            if (maxUses is <= 0) maxUses = null;
+
+            if (startsAt.HasValue && endsAt.HasValue && endsAt.Value.Date < startsAt.Value.Date)
+            {
+                TempData["Error"] = "End date cannot be before the start date.";
+                return RedirectToAction("Coupons");
+            }
+
+            var cleanDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+            if (cleanDescription is { Length: > 160 })
+                cleanDescription = cleanDescription[..160];
+
+            _db.Coupons.Add(new Coupon
+            {
+                Code = normalized,
+                Description = cleanDescription,
+                DiscountType = type,
+                Value = value,
+                MinOrderAmount = minOrderAmount,
+                MaxDiscountAmount = maxDiscountAmount,
+                MaxUses = maxUses,
+                StartsAt = startsAt?.Date,
+                EndsAt = endsAt?.Date,
+                IsActive = isActive,
+                CreatedAt = DateTime.UtcNow
+            });
+            _db.SaveChanges();
+
+            TempData["Success"] = $"Coupon {normalized} created.";
+            return RedirectToAction("Coupons");
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult ToggleCoupon(int id)
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+
+            var coupon = _db.Coupons.Find(id);
+            if (coupon != null)
+            {
+                coupon.IsActive = !coupon.IsActive;
+                _db.SaveChanges();
+                TempData["Success"] = $"Coupon {coupon.Code} is now {(coupon.IsActive ? "active" : "inactive")}.";
+            }
+            return RedirectToAction("Coupons");
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult DeleteCoupon(int id)
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+
+            var coupon = _db.Coupons.Find(id);
+            if (coupon != null)
+            {
+                _db.Coupons.Remove(coupon);
+                _db.SaveChanges();
+                TempData["Success"] = $"Coupon {coupon.Code} deleted.";
+            }
+            return RedirectToAction("Coupons");
         }
     }
 }

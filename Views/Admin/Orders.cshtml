@@ -158,7 +158,15 @@ else
                         <td>@(order.DeliveryCharge == 0 ? "Free" : order.DeliveryCharge.ToString("N0"))</td>
 
                         <!-- Total -->
-                        <td><strong class="cell-total">@order.TotalAmount.ToString("N0")</strong></td>
+                        <td>
+                            <strong class="cell-total">@order.TotalAmount.ToString("N0")</strong>
+                            @if (order.DiscountAmount > 0)
+                            {
+                                <div class="cell-sub" style="color:var(--green);font-weight:600;">
+                                    @order.CouponCode: -@order.DiscountAmount.ToString("N0")
+                                </div>
+                            }
+                        </td>
 
                         <!-- Status Badge -->
                         <td>

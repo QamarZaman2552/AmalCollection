@@ -1,0 +1,177 @@
+@model List<ShoppingApp.Models.Coupon>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admin — Coupons";
+    ViewData["SidebarActive"] = "coupons";
+    var today = DateTime.UtcNow.AddHours(5).Date;
+}
+
+<div class="admin-header">
+    <h1 class="section-title"><i class="bi bi-ticket-perforated"></i> Coupons</h1>
+    <div class="admin-header-actions">
+        <a href="/Admin/Orders" class="btn-glass"><i class="bi bi-truck"></i> Orders</a>
+        <a href="/Admin/Products" class="btn-glass"><i class="bi bi-bag"></i> Products</a>
+    </div>
+</div>
+
+<div class="form-card" style="margin-bottom:1.5rem;">
+    <h2 style="margin-bottom:1rem;font-size:1rem;">Create coupon</h2>
+    <form method="post" action="/Admin/AddCoupon" class="admin-form" data-submit-guard data-guard-label="Creating coupon…">
+        @Html.AntiForgeryToken()
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label for="couponCode">Code *</label>
+                <input type="text" id="couponCode" name="code" required maxlength="32"
+                       placeholder="EID10" style="text-transform:uppercase;" autocomplete="off" />
+                <small class="text-muted">3-32 letters, numbers, hyphen or underscore.</small>
+            </div>
+            <div class="form-group">
+                <label for="couponDescription">Description</label>
+                <input type="text" id="couponDescription" name="description" maxlength="160"
+                       placeholder="Eid sale — 10% off" />
+            </div>
+            <div class="form-group">
+                <label for="couponType">Discount type *</label>
+                <select id="couponType" name="discountType" class="form-control">
+                    <option value="percent" selected>Percentage (%)</option>
+                    <option value="fixed">Fixed amount (PKR)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="couponValue">Value *</label>
+                <input type="number" id="couponValue" name="value" min="0.01" step="0.01" required placeholder="10" />
+            </div>
+            <div class="form-group">
+                <label for="couponMin">Minimum order (PKR)</label>
+                <input type="number" id="couponMin" name="minOrderAmount" min="0" step="1" value="0" />
+            </div>
+            <div class="form-group">
+                <label for="couponMaxDiscount">Max discount (PKR)</label>
+                <input type="number" id="couponMaxDiscount" name="maxDiscountAmount" min="0" step="1"
+                       placeholder="Optional cap for %" />
+            </div>
+            <div class="form-group">
+                <label for="couponMaxUses">Usage limit</label>
+                <input type="number" id="couponMaxUses" name="maxUses" min="1" step="1" placeholder="Unlimited" />
+            </div>
+            <div class="form-group">
+                <label for="couponStarts">Starts</label>
+                <input type="date" id="couponStarts" name="startsAt" />
+            </div>
+            <div class="form-group">
+                <label for="couponEnds">Ends</label>
+                <input type="date" id="couponEnds" name="endsAt" />
+            </div>
+        </div>
+
+        <label style="display:flex;gap:0.4rem;align-items:center;margin:0.5rem 0 1rem;">
+            <input type="checkbox" name="isActive" value="true" checked style="width:auto;" />
+            <input type="hidden" name="isActive" value="false" />
+            Active immediately
+        </label>
+
+        <button type="submit" class="btn-primary">Create coupon</button>
+    </form>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="empty-state">
+        <div class="empty-icon"><i class="bi bi-ticket-perforated"></i></div>
+        <p>No coupons yet. Create one above to offer a checkout discount.</p>
+    </div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <caption class="visually-hidden">Coupon codes</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Min Order</th>
+                    <th scope="col">Uses</th>
+                    <th scope="col">Validity</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var coupon in Model)
+                {
+                    var expired = coupon.EndsAt.HasValue && today > coupon.EndsAt.Value.Date;
+                    var notStarted = coupon.StartsAt.HasValue && today < coupon.StartsAt.Value.Date;
+                    var status = !coupon.IsActive ? "Inactive"
+                        : expired ? "Expired"
+                        : notStarted ? "Scheduled"
+                        : "Active";
+                    var statusColor = status == "Active" ? "var(--green)"
+                        : status == "Scheduled" ? "var(--gold-ink)"
+                        : "var(--red)";
+
+                    <tr>
+                        <td>
+                            <strong class="order-num">@coupon.Code</strong>
+                            @if (!string.IsNullOrWhiteSpace(coupon.Description))
+                            {
+                                <div class="cell-sub">@coupon.Description</div>
+                            }
+                        </td>
+                        <td>
+                            @(coupon.DiscountType == "fixed"
+                                ? $"PKR {coupon.Value:N0} off"
+                                : $"{coupon.Value:0.##}% off")
+                            @if (coupon.DiscountType != "fixed" && coupon.MaxDiscountAmount is > 0)
+                            {
+                                <div class="cell-sub">Max PKR @coupon.MaxDiscountAmount.Value.ToString("N0")</div>
+                            }
+                        </td>
+                        <td class="cell-sub">
+                            @(coupon.MinOrderAmount > 0 ? $"PKR {coupon.MinOrderAmount:N0}" : "—")
+                        </td>
+                        <td>
+                            @coupon.UsedCount
+                            <span class="cell-sub">@(coupon.MaxUses.HasValue ? $"/ {coupon.MaxUses}" : "/ unlimited")</span>
+                        </td>
+                        <td class="cell-sub">
+                            @if (coupon.StartsAt.HasValue)
+                            {
+                                <div>From @coupon.StartsAt.Value.ToString("dd MMM yyyy")</div>
+                            }
+                            @if (coupon.EndsAt.HasValue)
+                            {
+                                <div>Until @coupon.EndsAt.Value.ToString("dd MMM yyyy")</div>
+                            }
+                            @if (!coupon.StartsAt.HasValue && !coupon.EndsAt.HasValue)
+                            {
+                                <span>Always</span>
+                            }
+                        </td>
+                        <td>
+                            <span style="font-weight:700;color:@statusColor;">@status.ToUpperInvariant()</span>
+                        </td>
+                        <td class="admin-actions">
+                            <form method="post" action="/Admin/ToggleCoupon/@coupon.Id" data-submit-guard data-guard-quiet>
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-edit"
+                                        title="@(coupon.IsActive ? "Deactivate" : "Activate")"
+                                        aria-label="@(coupon.IsActive ? $"Deactivate coupon {coupon.Code}" : $"Activate coupon {coupon.Code}")">
+                                    <i class="bi @(coupon.IsActive ? "bi-pause-fill" : "bi-play-fill")"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="/Admin/DeleteCoupon/@coupon.Id" data-submit-guard data-guard-quiet
+                                  onsubmit="return confirm('Delete coupon @coupon.Code? Orders that already used it keep their discount.');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-remove" title="Delete" aria-label="Delete coupon @coupon.Code">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

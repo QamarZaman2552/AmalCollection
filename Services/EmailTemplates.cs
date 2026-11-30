@@ -192,12 +192,19 @@ namespace ShoppingApp.Services
         <td style=""padding:5px 0; font-size:13px; color:#111827; text-align:right;"">Rs. {order.DeliveryCharge:N0}</td>
     </tr>"
                 : "";
+            var discount = order.DiscountAmount > 0
+                ? $@"
+    <tr>
+        <td style=""padding:5px 0; font-size:13px; color:#15803d;"">Discount ({order.CouponCode})</td>
+        <td style=""padding:5px 0; font-size:13px; color:#15803d; text-align:right;"">- Rs. {order.DiscountAmount:N0}</td>
+    </tr>"
+                : "";
             return $@"
 <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" width=""100%"" style=""margin:0 0 16px;"">
     <tr>
         <td style=""padding:5px 0; font-size:13px; color:#374151;"">Subtotal</td>
         <td style=""padding:5px 0; font-size:13px; color:#111827; text-align:right;"">Rs. {order.Subtotal:N0}</td>
-    </tr>{delivery}
+    </tr>{delivery}{discount}
     <tr>
         <td style=""padding:8px 0 0; font-size:15px; font-weight:bold; color:#111827; border-top:1px solid #e5e7eb;"">Total</td>
         <td style=""padding:8px 0 0; font-size:15px; font-weight:bold; color:#111827; text-align:right; border-top:1px solid #e5e7eb;"">Rs. {order.TotalAmount:N0}</td>

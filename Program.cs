@@ -115,6 +115,7 @@ else
 // Application Services
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CheckoutService>();
+builder.Services.AddScoped<CouponService>();
 builder.Services.AddScoped<ChatbotService>();
 builder.Services.AddScoped<RecommendationService>();
 builder.Services.AddScoped<ReviewSummaryService>();

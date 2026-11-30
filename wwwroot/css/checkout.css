@@ -19,6 +19,15 @@ body.checkout-body .main-content {
   max-width: none;
 }
 
+/* White on the brand gold is only 2.8:1 — use the darker ink gold for text buttons. */
+body.checkout-body .btn-gold {
+  background: var(--gold-ink);
+  color: #fff !important;
+}
+body.checkout-body .btn-gold:hover {
+  background: #5f4a1e;
+}
+
 .checkout-shell {
   min-height: 100vh;
   display: grid;
@@ -369,6 +378,12 @@ body.checkout-body .main-content {
   color: #b91c1c;
 }
 
+.checkout-alert-success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+}
+
 @media (max-width: 960px) {
   .checkout-shell {
     grid-template-columns: 1fr;
@@ -451,16 +466,16 @@ body.checkout-body .checkout-steps {
   padding: 1.25rem 1rem 0;
   margin-bottom: 0;
 }
-body.checkout-body .checkout-steps .cs-link { color: #8b8b8b; }
+body.checkout-body .checkout-steps .cs-link { color: #6b6b6b; }
 body.checkout-body .checkout-steps .cs-dot {
   background: #f5f5f5;
   border-color: #e5e5e5;
-  color: #8b8b8b;
+  color: #6b6b6b;
 }
 body.checkout-body .checkout-steps li.is-current .cs-link { color: #1a1a1a; }
 body.checkout-body .checkout-steps li.is-current .cs-dot {
-  background: #b8964f;
-  border-color: #b8964f;
+  background: var(--gold-ink);
+  border-color: var(--gold-ink);
   color: #fff;
 }
 body.checkout-body .checkout-steps li.is-done .cs-link { color: #17804d; }

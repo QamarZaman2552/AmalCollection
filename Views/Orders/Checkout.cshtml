@@ -6,7 +6,10 @@
 
     decimal total = (decimal)(ViewBag.Total ?? 0);
     decimal delivery = (decimal)(ViewBag.DeliveryCharge ?? 0m);
+    decimal discount = (decimal)(ViewBag.Discount ?? 0m);
     decimal grand = (decimal)(ViewBag.GrandTotal ?? (total + delivery));
+    string? couponCode = ViewBag.CouponCode as string;
+    string? couponError = ViewBag.CouponError as string;
     int itemCount = Model.Sum(i => i.Quantity);
     bool isGuest = (bool)(ViewBag.IsGuest ?? false);
 
@@ -24,6 +27,10 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/checkout.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/checkout-coupon.js" asp-append-version="true"></script>
 }
 
 <!-- ═══ Minimal checkout header ═══ -->
@@ -45,9 +52,31 @@
         <!-- Order summary -->
         <div class="col-12 col-lg-5 col-xl-4 order-1 order-lg-2">
             <aside class="co-summary">
+                <div class="co-coupon" id="couponBox">
+                    <div class="co-coupon-title"><i class="bi bi-ticket-perforated me-1"></i> Have a coupon?</div>
+
+                    <form method="post" action="/Orders/ApplyCoupon" class="co-coupon-form @(couponCode != null ? "d-none" : "")" id="couponForm">
+                        @Html.AntiForgeryToken()
+                        <label class="visually-hidden" for="couponCode">Coupon code</label>
+                        <input type="text" id="couponCode" name="code" placeholder="Enter code" maxlength="32"
+                               autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                        <button type="submit" class="btn btn-outline-dark" id="couponApplyBtn">Apply</button>
+                    </form>
+
+                    <div class="co-coupon-applied @(couponCode != null ? "" : "d-none")" id="couponApplied">
+                        <span><i class="bi bi-check-circle-fill me-1"></i><strong id="appliedCode">@couponCode</strong> applied</span>
+                        <form method="post" action="/Orders/RemoveCoupon" id="removeCouponForm">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="co-coupon-remove">Remove</button>
+                        </form>
+                    </div>
+
+                    <div class="co-coupon-msg @(!string.IsNullOrEmpty(couponError) ? "error" : "")" id="couponMsg" role="status" aria-live="polite">@couponError</div>
+                </div>
+
                 <button type="button" class="co-sum-toggle" id="sumToggle" data-bs-toggle="collapse" data-bs-target="#orderSummary" aria-expanded="false" aria-controls="orderSummary">
                     <span class="co-sum-label"><i class="bi bi-bag me-1"></i> Order summary</span>
-                    <span class="co-sum-amount">PKR @grand.ToString("N0")</span>
+                    <span class="co-sum-amount" id="summaryTotal">PKR @grand.ToString("N0")</span>
                     <i class="bi bi-chevron-down"></i>
                 </button>
 
@@ -93,7 +122,7 @@
                         }
 
                         <div class="co-totals">
-                            <div class="co-total-row"><span>Subtotal</span><span>PKR @total.ToString("N0")</span></div>
+                            <div class="co-total-row"><span>Subtotal</span><span id="subtotalValue">PKR @total.ToString("N0")</span></div>
                             <div class="co-total-row">
                                 <span>Shipping</span>
                                 @if (delivery == 0)
@@ -105,7 +134,11 @@
                                     <span>PKR @delivery.ToString("N0")</span>
                                 }
                             </div>
-                            <div class="co-total-row grand"><span>Total</span><span>PKR @grand.ToString("N0")</span></div>
+                            <div class="co-total-row co-discount-row @(discount > 0 ? "" : "d-none")" id="discountRow">
+                                <span>Discount <span id="discountCode">@(couponCode != null ? $"({couponCode})" : "")</span></span>
+                                <span id="discountValue">− PKR @discount.ToString("N0")</span>
+                            </div>
+                            <div class="co-total-row grand"><span>Total</span><span id="grandTotalValue">PKR @grand.ToString("N0")</span></div>
                         </div>
 
                         <div class="co-assure">
@@ -136,6 +169,10 @@
                 {
                     <div class="checkout-alert checkout-alert-error"><i class="bi bi-exclamation-triangle-fill me-1"></i>@TempData["Error"]</div>
                 }
+                @if (TempData["Success"] != null)
+                {
+                    <div class="checkout-alert checkout-alert-success"><i class="bi bi-check-circle-fill me-1"></i>@TempData["Success"]</div>
+                }
 
                 <form method="post" action="/Orders/Checkout" class="co-form" id="guestCheckoutForm" data-submit-guard data-guard-label="Placing order…">
                     @Html.AntiForgeryToken()
@@ -145,7 +182,7 @@
                         <h2><i class="bi bi-person me-1"></i> Contact</h2>
                         @if (isGuest)
                         {
-                            <p style="font-size:0.78rem;color:var(--text-3);margin-top:0.35rem;">No login needed — we only need your details to deliver the order.</p>
+                            <p style="font-size:0.78rem;color:var(--text-2);margin-top:0.35rem;">No login needed — we only need your details to deliver the order.</p>
                         }
                         <div class="mb-3">
                             <label class="form-label" for="firstName">First Name *</label>
@@ -243,7 +280,7 @@
 <div class="co-mobile-bar">
     <div>
         <span class="co-mb-label">Total</span>
-        <span class="co-mb-price">PKR @grand.ToString("N0")</span>
+        <span class="co-mb-price" id="mobileTotal">PKR @grand.ToString("N0")</span>
     </div>
     <button class="btn btn-gold" type="button" data-guard-proxy data-guard-label="Placing order…" onclick="document.getElementById('guestCheckoutForm').requestSubmit()">
         <i class="bi bi-bag-check me-1"></i> Place Order

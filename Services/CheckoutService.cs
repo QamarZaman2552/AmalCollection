@@ -75,6 +75,7 @@ namespace ShoppingApp.Services
             int userId,
             string deliveryAddress,
             string paymentMethod,
+            Coupon? coupon = null,
             CancellationToken cancellationToken = default)
         {
             try
@@ -95,7 +96,8 @@ namespace ShoppingApp.Services
                 var cartTotal = validation.CartTotal!.Value;
                 var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, cancellationToken);
                 var deliveryCharge = ComputeDeliveryCharge(items, settings);
-                var grandTotal = cartTotal + deliveryCharge;
+                var discount = CouponService.CalculateDiscount(coupon, cartTotal);
+                var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
 
                 foreach (var item in items)
                 {
@@ -112,6 +114,8 @@ namespace ShoppingApp.Services
                     UserId = userId,
                     Subtotal = cartTotal,
                     DeliveryCharge = deliveryCharge,
+                    DiscountAmount = discount,
+                    CouponCode = discount > 0 ? coupon?.Code : null,
                     TotalAmount = grandTotal,
                     DeliveryAddress = deliveryAddress.Trim(),
                     PaymentMethod = paymentMethod.Trim(),
@@ -133,6 +137,7 @@ namespace ShoppingApp.Services
 
                 _db.Orders.Add(order);
                 _db.CartItems.RemoveRange(items);
+                if (discount > 0 && coupon != null) coupon.UsedCount++;
                 await _db.SaveChangesAsync(cancellationToken);
 
                 return CheckoutResult.Ok(order.Id, order.TotalAmount);
@@ -150,6 +155,7 @@ namespace ShoppingApp.Services
             string deliveryAddress,
             string paymentMethod,
             IReadOnlyList<CartItem> items,
+            Coupon? coupon = null,
             CancellationToken cancellationToken = default)
         {
             try
@@ -178,7 +184,8 @@ namespace ShoppingApp.Services
                 var cartTotal = ComputeCartTotal(items);
                 var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, cancellationToken);
                 var deliveryCharge = ComputeDeliveryCharge(items, settings);
-                var grandTotal = cartTotal + deliveryCharge;
+                var discount = CouponService.CalculateDiscount(coupon, cartTotal);
+                var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
 
                 foreach (var item in items)
                     item.Product!.Stock -= item.Quantity;
@@ -191,6 +198,8 @@ namespace ShoppingApp.Services
                     GuestEmail = guestEmail,
                     Subtotal = cartTotal,
                     DeliveryCharge = deliveryCharge,
+                    DiscountAmount = discount,
+                    CouponCode = discount > 0 ? coupon?.Code : null,
                     TotalAmount = grandTotal,
                     DeliveryAddress = deliveryAddress.Trim(),
                     PaymentMethod = paymentMethod.Trim(),
@@ -211,6 +220,7 @@ namespace ShoppingApp.Services
                 }
 
                 _db.Orders.Add(order);
+                if (discount > 0 && coupon != null) coupon.UsedCount++;
                 await _db.SaveChangesAsync(cancellationToken);
 
                 return CheckoutResult.Ok(order.Id, order.TotalAmount);

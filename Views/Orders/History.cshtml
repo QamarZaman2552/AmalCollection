@@ -86,6 +86,10 @@
                     <span>@order.DeliveryAddress</span>
                     <span>@order.PaymentMethod</span>
                     <span>Subtotal: PKR @order.Subtotal.ToString("N0")</span>
+                    @if (order.DiscountAmount > 0)
+                    {
+                        <span style="color:var(--green);font-weight:600;">Coupon @order.CouponCode: -PKR @order.DiscountAmount.ToString("N0")</span>
+                    }
                     <span>@(order.DeliveryCharge == 0 ? "Delivery: Free" : $"Delivery: PKR {order.DeliveryCharge:N0}")</span>
                     <span class="otc-total">Total: PKR @order.TotalAmount.ToString("N0")</span>
                 </div>

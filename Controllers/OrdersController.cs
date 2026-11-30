@@ -11,6 +11,7 @@ namespace ShoppingApp.Controllers
         private readonly AppDbContext _db;
         private readonly CheckoutService _checkout;
         private readonly GuestCartService _guestCart;
+        private readonly CouponService _coupon;
         private readonly IEmailSender _emailSender;
         private readonly EmailSettings _emailSettings;
         private readonly ILogger<OrdersController> _logger;
@@ -19,6 +20,7 @@ namespace ShoppingApp.Controllers
             AppDbContext db,
             CheckoutService checkout,
             GuestCartService guestCart,
+            CouponService coupon,
             IEmailSender emailSender,
             EmailSettings emailSettings,
             ILogger<OrdersController> logger)
@@ -26,6 +28,7 @@ namespace ShoppingApp.Controllers
             _db = db;
             _checkout = checkout;
             _guestCart = guestCart;
+            _coupon = coupon;
             _emailSender = emailSender;
             _emailSettings = emailSettings;
             _logger = logger;
@@ -87,9 +90,24 @@ namespace ShoppingApp.Controllers
             var settings = _db.SiteSettings.FirstOrDefault(s => s.Id == 1);
             var delivery = CheckoutService.ComputeDeliveryCharge(items, settings);
 
+            // Re-validate the coupon on every visit: the cart or the coupon may have changed.
+            var couponCode = HttpContext.Session.GetString("CouponCode");
+            var couponEval = CouponService.Evaluate(_coupon.Find(couponCode), cartTotal);
+            if (!string.IsNullOrWhiteSpace(couponCode) && !couponEval.IsValid)
+            {
+                HttpContext.Session.Remove("CouponCode");
+                ViewBag.CouponError = couponEval.Error;
+                couponCode = null;
+            }
+
+            var discount = couponEval.IsValid ? couponEval.Discount : 0m;
+
             ViewBag.Total = cartTotal;
             ViewBag.DeliveryCharge = delivery;
-            ViewBag.GrandTotal = cartTotal + delivery;
+            ViewBag.Discount = discount;
+            ViewBag.CouponCode = couponEval.IsValid ? couponEval.Coupon!.Code : null;
+            ViewBag.CouponDescription = couponEval.IsValid ? couponEval.Coupon!.Description : null;
+            ViewBag.GrandTotal = Math.Max(0m, cartTotal + delivery - discount);
             ViewBag.IsGuest = UserId == null;
             ViewBag.CodEnabled = settings?.CodEnabled ?? true;
             ViewBag.FreeDeliveryThreshold = settings?.FreeDeliveryThreshold ?? 0m;
@@ -115,6 +133,106 @@ namespace ShoppingApp.Controllers
             }
 
             return View(items);
+        }
+
+        // ─── Coupon apply / remove ────────────────────────────────
+        private bool IsAjaxRequest =>
+            string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest",
+                StringComparison.OrdinalIgnoreCase);
+
+        private (decimal Subtotal, decimal Delivery, decimal Total) ComputeTotals(
+            List<CartItem> items, decimal discount)
+        {
+            var subtotal = CheckoutService.ComputeCartTotal(items);
+            var settings = _db.SiteSettings.FirstOrDefault(s => s.Id == 1);
+            var delivery = CheckoutService.ComputeDeliveryCharge(items, settings);
+            return (subtotal, delivery, Math.Max(0m, subtotal + delivery - discount));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult ApplyCoupon(string? code)
+        {
+            if (HttpContext.Session.GetString("UserRole") == "admin")
+            {
+                if (IsAjaxRequest)
+                    return Json(new { ok = false, message = "Admins cannot place orders." });
+                TempData["Error"] = "Admins cannot place orders.";
+                return RedirectToAction("Index", "Home");
+            }
+
+            var items = GetCheckoutItems();
+            if (!items.Any())
+            {
+                if (IsAjaxRequest)
+                    return Json(new { ok = false, message = "Your cart is empty." });
+                return RedirectToAction("Index", "Cart");
+            }
+
+            var subtotal = CheckoutService.ComputeCartTotal(items);
+            var evaluation = CouponService.Evaluate(_coupon.Find(code), subtotal);
+
+            if (!evaluation.IsValid)
+            {
+                var error = evaluation.Error ?? "That coupon code is not valid.";
+                if (IsAjaxRequest)
+                    return Json(new { ok = false, message = error });
+                TempData["Error"] = error;
+                return RedirectToAction("Checkout");
+            }
+
+            HttpContext.Session.SetString("CouponCode", evaluation.Coupon!.Code);
+            var totals = ComputeTotals(items, evaluation.Discount);
+            var message = $"{evaluation.Coupon.Code} applied — you saved PKR {evaluation.Discount:N0}.";
+
+            if (IsAjaxRequest)
+            {
+                return Json(new
+                {
+                    ok = true,
+                    message,
+                    code = evaluation.Coupon.Code,
+                    discount = evaluation.Discount,
+                    subtotal = totals.Subtotal,
+                    delivery = totals.Delivery,
+                    total = totals.Total
+                });
+            }
+
+            TempData["Success"] = message;
+            return RedirectToAction("Checkout");
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult RemoveCoupon()
+        {
+            if (HttpContext.Session.GetString("UserRole") == "admin")
+            {
+                if (IsAjaxRequest)
+                    return Json(new { ok = false, message = "Admins cannot place orders." });
+                TempData["Error"] = "Admins cannot place orders.";
+                return RedirectToAction("Index", "Home");
+            }
+
+            HttpContext.Session.Remove("CouponCode");
+            var totals = ComputeTotals(GetCheckoutItems(), 0m);
+
+            if (IsAjaxRequest)
+            {
+                return Json(new
+                {
+                    ok = true,
+                    message = "Coupon removed.",
+                    discount = 0m,
+                    subtotal = totals.Subtotal,
+                    delivery = totals.Delivery,
+                    total = totals.Total
+                });
+            }
+
+            TempData["Success"] = "Coupon removed.";
+            return RedirectToAction("Checkout");
         }
 
         // ─── Checkout POST ────────────────────────────────────────
@@ -145,6 +263,23 @@ namespace ShoppingApp.Controllers
                 return RedirectToAction("Checkout");
             }
 
+            // Re-validate the coupon once more before charging the customer.
+            Coupon? coupon = null;
+            var sessionCoupon = HttpContext.Session.GetString("CouponCode");
+            if (!string.IsNullOrWhiteSpace(sessionCoupon))
+            {
+                var couponSubtotal = CheckoutService.ComputeCartTotal(GetCheckoutItems());
+                var evaluation = CouponService.Evaluate(_coupon.Find(sessionCoupon), couponSubtotal);
+                if (!evaluation.IsValid)
+                {
+                    // Never charge more than the customer just saw on the summary.
+                    HttpContext.Session.Remove("CouponCode");
+                    TempData["Error"] = $"{evaluation.Error} Please review the updated total and place your order again.";
+                    return RedirectToAction("Checkout");
+                }
+                coupon = evaluation.Coupon;
+            }
+
             try
             {
                 if (UserId == null)
@@ -158,6 +293,7 @@ namespace ShoppingApp.Controllers
                         deliveryAddress,
                         paymentMethod,
                         guestItems,
+                        coupon,
                         cancellationToken);
 
                     if (!result.Success)
@@ -167,6 +303,7 @@ namespace ShoppingApp.Controllers
                     }
 
                     _guestCart.Clear(HttpContext.Session);
+                    HttpContext.Session.Remove("CouponCode");
                     TempData["OrderId"] = result.OrderId!.Value.ToString();
                     TempData["GuestEmail"] = email!.Trim();
                     TempData["Success"] = $"Order #{result.OrderId} placed successfully!";
@@ -228,13 +365,15 @@ namespace ShoppingApp.Controllers
                     await _db.SaveChangesAsync(cancellationToken);
                 }
 
-                var userResult = await _checkout.ProcessAsync(UserId.Value, deliveryAddress, paymentMethod, cancellationToken);
+                var userResult = await _checkout.ProcessAsync(UserId.Value, deliveryAddress, paymentMethod, coupon, cancellationToken);
 
                 if (!userResult.Success)
                 {
                     TempData["Error"] = userResult.Error;
                     return RedirectToAction("Checkout");
                 }
+
+                HttpContext.Session.Remove("CouponCode");
 
                 if (user != null)
                 {

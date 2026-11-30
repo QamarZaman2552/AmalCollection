@@ -9,6 +9,8 @@ namespace ShoppingApp.Models
 
         public decimal Subtotal { get; set; }
         public decimal DeliveryCharge { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public string? CouponCode { get; set; }
         public decimal TotalAmount { get; set; }
 
         public string? DeliveryAddress { get; set; }

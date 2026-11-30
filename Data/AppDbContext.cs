@@ -24,6 +24,7 @@ namespace ShoppingApp.Data
         public DbSet<WishlistItem> WishlistItems { get; set; } = null!;
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
         public DbSet<NewsletterSubscriber> NewsletterSubscribers { get; set; } = null!;
+        public DbSet<Coupon> Coupons { get; set; } = null!;
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -123,6 +124,19 @@ namespace ShoppingApp.Data
                 .HasIndex(s => s.Email)
                 .IsUnique()
                 .HasDatabaseName("IX_NewsletterSubscribers_Email");
+
+            modelBuilder.Entity<Coupon>()
+                .HasIndex(c => c.Code)
+                .IsUnique()
+                .HasDatabaseName("IX_Coupons_Code");
+
+            modelBuilder.Entity<Coupon>()
+                .Property(c => c.Code)
+                .HasMaxLength(32);
+
+            modelBuilder.Entity<Coupon>()
+                .Property(c => c.Description)
+                .HasMaxLength(160);
 
             // Seed admin user (password: Admin@123)
             modelBuilder.Entity<User>().HasData(new User
