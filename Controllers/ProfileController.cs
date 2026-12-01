@@ -53,6 +53,12 @@ namespace ShoppingApp.Controllers
             ViewBag.TotalSpent     = _db.Orders.Where(o => o.UserId == UserId).Sum(o => (decimal?)o.TotalAmount) ?? 0;
             ViewBag.WishlistCount  = _db.WishlistItems.Count(w => w.UserId == UserId);
             ViewBag.ReviewCount    = _db.Reviews.Count(r => r.UserId == UserId);
+            ViewBag.SavedAddresses = _db.SavedAddresses
+                .AsNoTracking()
+                .Where(a => a.UserId == UserId)
+                .OrderByDescending(a => a.IsDefault)
+                .ThenByDescending(a => a.UpdatedAt)
+                .ToList();
 
             return View(user);
         }
@@ -317,6 +323,56 @@ namespace ShoppingApp.Controllers
         {
             HttpContext.Session.Remove(PendingEmailKey);
             TempData["Success"] = "Email change cancelled.";
+            return RedirectToAction("Index");
+        }
+
+        // ─── Saved addresses ──────────────────────────────────────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult DeleteAddress(int id)
+        {
+            if (UserId == null) return RedirectToAction("Login", "Auth");
+
+            var userId = UserId.Value;
+            var address = _db.SavedAddresses.FirstOrDefault(a => a.Id == id && a.UserId == userId);
+            if (address == null) return RedirectToAction("Index");
+
+            var wasDefault = address.IsDefault;
+            _db.SavedAddresses.Remove(address);
+            _db.SaveChanges();
+
+            if (wasDefault)
+            {
+                var next = _db.SavedAddresses
+                    .Where(a => a.UserId == userId)
+                    .OrderByDescending(a => a.UpdatedAt)
+                    .FirstOrDefault();
+                if (next != null)
+                {
+                    next.IsDefault = true;
+                    _db.SaveChanges();
+                }
+            }
+
+            TempData["Success"] = "Saved address removed.";
+            return RedirectToAction("Index");
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult SetDefaultAddress(int id)
+        {
+            if (UserId == null) return RedirectToAction("Login", "Auth");
+
+            var userId = UserId.Value;
+            var addresses = _db.SavedAddresses.Where(a => a.UserId == userId).ToList();
+            if (!addresses.Any(a => a.Id == id)) return RedirectToAction("Index");
+
+            foreach (var address in addresses)
+                address.IsDefault = address.Id == id;
+
+            _db.SaveChanges();
+            TempData["Success"] = "Default address updated.";
             return RedirectToAction("Index");
         }
 

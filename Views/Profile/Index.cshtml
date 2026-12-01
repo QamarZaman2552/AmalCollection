@@ -72,6 +72,53 @@
     {
         <div class="alert alert-error"><i class="bi bi-exclamation-triangle-fill me-1"></i>@TempData["Error"]</div>
     }
+
+    @{
+        var savedAddresses = ViewBag.SavedAddresses as List<ShoppingApp.Models.SavedAddress> ?? new List<ShoppingApp.Models.SavedAddress>();
+    }
+    @if (Context.Session.GetString("UserRole") != "admin" && savedAddresses.Any())
+    {
+        <div class="profile-form-card profile-addresses">
+            <h2 class="profile-form-title"><i class="bi bi-geo-alt me-1"></i>Saved Addresses</h2>
+            <p class="profile-address-hint">Pick one at checkout to fill your delivery details faster.</p>
+            <div class="profile-address-list">
+                @foreach (var saved in savedAddresses)
+                {
+                    <div class="profile-address-row">
+                        <div class="profile-address-main">
+                            <div class="profile-address-top">
+                                <strong>@saved.City</strong>
+                                @if (saved.IsDefault)
+                                {
+                                    <span class="profile-address-badge">Default</span>
+                                }
+                            </div>
+                            <div class="profile-address-text">@saved.FullName · @saved.Phone</div>
+                            <div class="profile-address-text">@saved.Address@(string.IsNullOrWhiteSpace(saved.PostalCode) ? "" : $", {saved.PostalCode}")</div>
+                        </div>
+                        <div class="profile-address-actions">
+                            @if (!saved.IsDefault)
+                            {
+                                <form method="post" action="/Profile/SetDefaultAddress/@saved.Id">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-glass btn-sm">Make default</button>
+                                </form>
+                            }
+                            <form method="post" action="/Profile/DeleteAddress/@saved.Id"
+                                  onsubmit="return confirm('Remove this saved address?');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-remove" title="Remove"
+                                        aria-label="Remove saved address in @saved.City">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
     <div class="profile-forms-grid">
 
         <!-- Edit Profile -->
@@ -80,14 +127,14 @@
             <form method="post" action="/Profile/Update" class="auth-form">
                 @Html.AntiForgeryToken()
                 <div class="form-group">
-                    <label>Full Name</label>
-                    <input type="text" name="fullName" value="@Model.FullName" required />
+                    <label for="profileFullName">Full Name</label>
+                    <input type="text" id="profileFullName" name="fullName" value="@Model.FullName" required />
                 </div>
                 <div class="form-group">
-                    <label>Phone Number</label>
-                    <input type="tel" name="phone" value="@Model.Phone" placeholder="03XX-XXXXXXX" />
+                    <label for="profilePhone">Phone Number</label>
+                    <input type="tel" id="profilePhone" name="phone" value="@Model.Phone" placeholder="03XX-XXXXXXX" />
                 </div>
-                <p style="font-size:0.78rem;color:var(--text-3);margin:-0.4rem 0 0.9rem;">
+                <p style="font-size:0.78rem;color:var(--text-2);margin:-0.4rem 0 0.9rem;">
                     <i class="bi bi-shield-lock me-1"></i>Email is changed separately below, with verification.
                 </p>
                 <button type="submit" class="btn-primary">Save Changes</button>

@@ -25,6 +25,7 @@ namespace ShoppingApp.Data
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
         public DbSet<NewsletterSubscriber> NewsletterSubscribers { get; set; } = null!;
         public DbSet<Coupon> Coupons { get; set; } = null!;
+        public DbSet<SavedAddress> SavedAddresses { get; set; } = null!;
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -137,6 +138,35 @@ namespace ShoppingApp.Data
             modelBuilder.Entity<Coupon>()
                 .Property(c => c.Description)
                 .HasMaxLength(160);
+
+            modelBuilder.Entity<SavedAddress>()
+                .HasIndex(a => a.UserId)
+                .HasDatabaseName("IX_SavedAddresses_UserId");
+
+            modelBuilder.Entity<SavedAddress>()
+                .HasOne(a => a.User)
+                .WithMany()
+                .HasForeignKey(a => a.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SavedAddress>()
+                .Property(a => a.FullName)
+                .HasMaxLength(120);
+            modelBuilder.Entity<SavedAddress>()
+                .Property(a => a.Phone)
+                .HasMaxLength(30);
+            modelBuilder.Entity<SavedAddress>()
+                .Property(a => a.Address)
+                .HasMaxLength(300);
+            modelBuilder.Entity<SavedAddress>()
+                .Property(a => a.City)
+                .HasMaxLength(100);
+            modelBuilder.Entity<SavedAddress>()
+                .Property(a => a.PostalCode)
+                .HasMaxLength(20);
+            modelBuilder.Entity<SavedAddress>()
+                .Property(a => a.Country)
+                .HasMaxLength(80);
 
             // Seed admin user (password: Admin@123)
             modelBuilder.Entity<User>().HasData(new User

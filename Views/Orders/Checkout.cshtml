@@ -1,6 +1,6 @@
 ﻿@model List<ShoppingApp.Models.CartItem>
 @{
-    ViewData["Title"] = "Checkout — Guest Order";
+    ViewData["Title"] = "Checkout — Amal Collection";
     ViewData["BodyClass"] = "checkout-body";
     Layout = "~/Views/Shared/_Layout.cshtml";
 
@@ -17,6 +17,12 @@
     string lastName = ViewBag.LastName as string ?? "";
     string email = ViewBag.Email as string ?? "";
     string phone = ViewBag.Phone as string ?? "";
+    string addressValue = ViewBag.Address as string ?? "";
+    string cityValue = ViewBag.City as string ?? "";
+    string postalValue = ViewBag.PostalCode as string ?? "";
+    string countryValue = ViewBag.Country as string ?? "Pakistan";
+    var savedAddresses = ViewBag.SavedAddresses as List<ShoppingApp.Models.SavedAddress> ?? new List<ShoppingApp.Models.SavedAddress>();
+    int? selectedAddressId = (savedAddresses.FirstOrDefault(a => a.IsDefault) ?? savedAddresses.FirstOrDefault())?.Id;
     bool codEnabled = ViewBag.CodEnabled as bool? != false;
     decimal freeThreshold = (decimal)(ViewBag.FreeDeliveryThreshold ?? 0m);
     bool showFreeProgress = freeThreshold > 0 && (delivery > 0 || total >= freeThreshold);
@@ -31,6 +37,7 @@
 
 @section Scripts {
     <script src="~/js/checkout-coupon.js" asp-append-version="true"></script>
+    <script src="~/js/checkout-address.js" asp-append-version="true"></script>
 }
 
 <!-- ═══ Minimal checkout header ═══ -->
@@ -142,7 +149,7 @@
                         </div>
 
                         <div class="co-assure">
-                            <div><i class="bi bi-check-circle me-1"></i> No login required</div>
+                            <div><i class="bi bi-check-circle me-1"></i> @(isGuest ? "No login required" : "Signed in securely")</div>
                             <div><i class="bi bi-check-circle me-1"></i> 7-day exchange</div>
                             <div><i class="bi bi-check-circle me-1"></i> @(codEnabled ? "COD available" : "Contact support for payment")</div>
                         </div>
@@ -162,8 +169,17 @@
                     </ol>
                 </nav>
 
-                <h1 class="co-title">Guest Checkout</h1>
-                <p class="co-sub"><i class="bi bi-check-circle me-1"></i> No account required — simply enter your delivery details to confirm your order.</p>
+                <h1 class="co-title">@(isGuest ? "Guest Checkout" : "Checkout")</h1>
+                <p class="co-sub">
+                    @if (isGuest)
+                    {
+                        <i class="bi bi-check-circle me-1"></i> <text>No account required — simply enter your delivery details to confirm your order.</text>
+                    }
+                    else
+                    {
+                        <i class="bi bi-person-check me-1"></i> <text>Signed in as @email — review your details and confirm the order.</text>
+                    }
+                </p>
 
                 @if (TempData["Error"] != null)
                 {
@@ -176,6 +192,49 @@
 
                 <form method="post" action="/Orders/Checkout" class="co-form" id="guestCheckoutForm" data-submit-guard data-guard-label="Placing order…">
                     @Html.AntiForgeryToken()
+
+                    @if (savedAddresses.Any())
+                    {
+                        <!-- Saved addresses -->
+                        <section class="co-section">
+                            <h2><i class="bi bi-geo-alt me-1"></i> Deliver to a saved address</h2>
+                            <div class="co-saved-list">
+                                @foreach (var saved in savedAddresses)
+                                {
+                                    <label class="co-saved-card @(saved.Id == selectedAddressId ? "is-selected" : "")">
+                                        <input type="radio" name="savedAddressChoice" value="@saved.Id"
+                                               data-saved-address
+                                               data-fullname="@saved.FullName"
+                                               data-phone="@saved.Phone"
+                                               data-address="@saved.Address"
+                                               data-city="@saved.City"
+                                               data-postal="@(saved.PostalCode ?? "")"
+                                               data-country="@saved.Country"
+                                               checked="@(saved.Id == selectedAddressId)" />
+                                        <span class="co-saved-body">
+                                            <span class="co-saved-top">
+                                                <strong>@saved.City</strong>
+                                                @if (saved.IsDefault)
+                                                {
+                                                    <span class="co-saved-badge">Default</span>
+                                                }
+                                            </span>
+                                            <span class="co-saved-name">@saved.FullName · @saved.Phone</span>
+                                            <span class="co-saved-line">@saved.Address@(string.IsNullOrWhiteSpace(saved.PostalCode) ? "" : $", {saved.PostalCode}")</span>
+                                        </span>
+                                    </label>
+                                }
+                                <label class="co-saved-card co-saved-new">
+                                    <input type="radio" name="savedAddressChoice" value="" data-saved-address data-saved-new
+                                           checked="@(selectedAddressId == null)" />
+                                    <span class="co-saved-body">
+                                        <strong>Use a different address</strong>
+                                        <span class="co-saved-line">Enter a new delivery address below</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </section>
+                    }
 
                     <!-- Contact -->
                     <section class="co-section">
@@ -213,16 +272,16 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="address">Address *</label>
-                            <input type="text" class="form-control" id="address" name="address" placeholder="House #, Street, Area" required autocomplete="street-address" />
+                            <input type="text" class="form-control" id="address" name="address" value="@addressValue" placeholder="House #, Street, Area" required autocomplete="street-address" />
                         </div>
                         <div class="row g-3 mb-3">
                             <div class="col-12 col-sm-6">
                                 <label class="form-label" for="city">City *</label>
-                                <input type="text" class="form-control" id="city" name="city" placeholder="e.g. Lahore, Multan" required autocomplete="address-level2" />
+                                <input type="text" class="form-control" id="city" name="city" value="@cityValue" placeholder="e.g. Lahore, Multan" required autocomplete="address-level2" />
                             </div>
                             <div class="col-12 col-sm-6">
                                 <label class="form-label" for="postalCode">Postal Code <span class="text-secondary fw-normal">(optional)</span></label>
-                                <input type="text" class="form-control" id="postalCode" name="postalCode" placeholder="54000" autocomplete="postal-code" />
+                                <input type="text" class="form-control" id="postalCode" name="postalCode" value="@postalValue" placeholder="54000" autocomplete="postal-code" />
                             </div>
                         </div>
                     </section>
@@ -260,6 +319,15 @@
                             <input type="hidden" name="paymentMethod" value="Cash on Delivery" />
                         }
                     </section>
+
+                    @if (!isGuest)
+                    {
+                        <label class="co-save-address">
+                            <input type="checkbox" name="saveAddress" value="true" checked="@(savedAddresses.Count == 0)" />
+                            <input type="hidden" name="saveAddress" value="false" />
+                            <span><strong>Save this address</strong> for faster checkout next time</span>
+                        </label>
+                    }
 
                     <button type="submit" class="btn btn-gold w-100 py-2 co-submit">
                         <i class="bi bi-bag-check me-1"></i> Place Order · @(codEnabled ? "COD" : "Confirm")

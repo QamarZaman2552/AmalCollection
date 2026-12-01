@@ -112,20 +112,44 @@ namespace ShoppingApp.Controllers
             ViewBag.CodEnabled = settings?.CodEnabled ?? true;
             ViewBag.FreeDeliveryThreshold = settings?.FreeDeliveryThreshold ?? 0m;
 
+            ViewBag.Address = "";
+            ViewBag.City = "";
+            ViewBag.PostalCode = "";
+            ViewBag.Country = "Pakistan";
+
             if (UserId != null)
             {
                 var user = _db.Users.FirstOrDefault(u => u.Id == UserId);
                 if (user == null) return RedirectToAction("Login", "Auth");
 
-                ViewBag.Email = user.Email;
-                ViewBag.Phone = user.Phone ?? "";
+                var savedAddresses = _db.SavedAddresses
+                    .AsNoTracking()
+                    .Where(a => a.UserId == UserId)
+                    .OrderByDescending(a => a.IsDefault)
+                    .ThenByDescending(a => a.UpdatedAt)
+                    .ToList();
+                ViewBag.SavedAddresses = savedAddresses;
 
-                var nameParts = (user.FullName ?? "").Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                var preferred = savedAddresses.FirstOrDefault();
+                var nameParts = (preferred?.FullName ?? user.FullName ?? "").Trim()
+                    .Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+
+                ViewBag.Email = user.Email;
+                ViewBag.Phone = preferred?.Phone ?? user.Phone ?? "";
                 ViewBag.FirstName = nameParts.Length > 0 ? nameParts[0] : "";
                 ViewBag.LastName = nameParts.Length > 1 ? nameParts[1] : "";
+
+                if (preferred != null)
+                {
+                    ViewBag.Address = preferred.Address;
+                    ViewBag.City = preferred.City;
+                    ViewBag.PostalCode = preferred.PostalCode ?? "";
+                    ViewBag.Country = preferred.Country;
+                }
             }
             else
             {
+                ViewBag.SavedAddresses = new List<SavedAddress>();
                 ViewBag.Email = "";
                 ViewBag.Phone = "";
                 ViewBag.FirstName = "";
@@ -248,7 +272,8 @@ namespace ShoppingApp.Controllers
             string country,
             string paymentMethod,
             string? email,
-            CancellationToken cancellationToken)
+            bool saveAddress = false,
+            CancellationToken cancellationToken = default)
         {
             if (HttpContext.Session.GetString("UserRole") == "admin")
             {
@@ -374,6 +399,19 @@ namespace ShoppingApp.Controllers
                 }
 
                 HttpContext.Session.Remove("CouponCode");
+
+                if (saveAddress)
+                {
+                    try
+                    {
+                        SaveAddress(UserId.Value, firstName, lastName, phone, address, city, postalCode, country);
+                    }
+                    catch (Exception ex)
+                    {
+                        // The order is already placed; never fail it because of address saving.
+                        _logger.LogWarning(ex, "Saving address failed for user {UserId}", UserId);
+                    }
+                }
 
                 if (user != null)
                 {
@@ -527,6 +565,75 @@ namespace ShoppingApp.Controllers
                 .OrderByDescending(o => o.CreatedAt)
                 .ToList();
             return View(orders);
+        }
+
+        private void SaveAddress(
+            int userId,
+            string firstName,
+            string lastName,
+            string phone,
+            string address,
+            string city,
+            string? postalCode,
+            string country)
+        {
+            static string Clean(string? value, int max)
+            {
+                var text = (value ?? "").Trim();
+                return text.Length > max ? text[..max] : text;
+            }
+
+            var fullName = Clean($"{firstName} {lastName}".Trim(), 120);
+            var cleanPhone = Clean(phone, 30);
+            var cleanAddress = Clean(address, 300);
+            var cleanCity = Clean(city, 100);
+            var cleanPostal = string.IsNullOrWhiteSpace(postalCode) ? null : Clean(postalCode, 20);
+            var cleanCountry = Clean(string.IsNullOrWhiteSpace(country) ? "Pakistan" : country, 80);
+
+            var existing = _db.SavedAddresses.FirstOrDefault(a =>
+                a.UserId == userId &&
+                a.Address == cleanAddress &&
+                a.City == cleanCity &&
+                (a.PostalCode ?? "") == (cleanPostal ?? ""));
+
+            if (existing != null)
+            {
+                existing.FullName = fullName;
+                existing.Phone = cleanPhone;
+                existing.Country = cleanCountry;
+                existing.UpdatedAt = DateTime.UtcNow;
+                _db.SaveChanges();
+                return;
+            }
+
+            var hasAny = _db.SavedAddresses.Any(a => a.UserId == userId);
+            if (hasAny && _db.SavedAddresses.Count(a => a.UserId == userId) >= 5)
+            {
+                var oldest = _db.SavedAddresses
+                    .Where(a => a.UserId == userId && !a.IsDefault)
+                    .OrderBy(a => a.UpdatedAt)
+                    .FirstOrDefault()
+                    ?? _db.SavedAddresses
+                        .Where(a => a.UserId == userId)
+                        .OrderBy(a => a.UpdatedAt)
+                        .First();
+                _db.SavedAddresses.Remove(oldest);
+            }
+
+            _db.SavedAddresses.Add(new SavedAddress
+            {
+                UserId = userId,
+                FullName = fullName,
+                Phone = cleanPhone,
+                Address = cleanAddress,
+                City = cleanCity,
+                PostalCode = cleanPostal,
+                Country = cleanCountry,
+                IsDefault = !hasAny,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+            _db.SaveChanges();
         }
 
         private static string? BuildDeliveryAddress(

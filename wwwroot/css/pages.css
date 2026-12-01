@@ -418,6 +418,40 @@
 
 .profile-forms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
 .profile-form-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.8rem; }
+
+.profile-addresses { margin-bottom: 2rem; }
+.profile-address-hint { font-size: 0.84rem; color: var(--text-2); margin: 0.35rem 0 1rem; }
+.profile-address-list { display: grid; gap: 0.75rem; }
+.profile-address-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+}
+.profile-address-main { min-width: 0; }
+.profile-address-top { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.15rem; }
+.profile-address-badge {
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gold-ink);
+    border: 1px solid var(--gold-ink);
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+}
+.profile-address-text { font-size: 0.82rem; color: var(--text-2); line-height: 1.5; overflow-wrap: anywhere; }
+.profile-address-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+.profile-address-actions form { margin: 0; }
+.profile-address-actions .btn-glass { padding: 0.4rem 0.9rem; font-size: 0.78rem; }
+@media (max-width: 575.98px) {
+    .profile-address-row { flex-direction: column; }
+    .profile-address-actions { width: 100%; }
+}
 .profile-form-title { font-size: 1rem; font-weight: 700; margin-bottom: 1.2rem; }
 
 @media (max-width: 900px) {
