@@ -135,6 +135,12 @@ namespace ShoppingApp.Services
                     });
                 }
 
+                order.StatusEvents.Add(new OrderStatusEvent
+                {
+                    Status = "pending",
+                    CreatedAt = order.CreatedAt
+                });
+
                 _db.Orders.Add(order);
                 _db.CartItems.RemoveRange(items);
                 if (discount > 0 && coupon != null) coupon.UsedCount++;
@@ -218,6 +224,12 @@ namespace ShoppingApp.Services
                         Color = item.Color ?? ""
                     });
                 }
+
+                order.StatusEvents.Add(new OrderStatusEvent
+                {
+                    Status = "pending",
+                    CreatedAt = order.CreatedAt
+                });
 
                 _db.Orders.Add(order);
                 if (discount > 0 && coupon != null) coupon.UsedCount++;

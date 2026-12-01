@@ -434,6 +434,33 @@ namespace ShoppingApp.Migrations
                     b.ToTable("OrderItems");
                 });
 
+            modelBuilder.Entity("ShoppingApp.Models.OrderStatusEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "CreatedAt")
+                        .HasDatabaseName("IX_OrderStatusEvents_OrderId_CreatedAt");
+
+                    b.ToTable("OrderStatusEvents");
+                });
+
             modelBuilder.Entity("ShoppingApp.Models.PasswordResetToken", b =>
                 {
                     b.Property<int>("Id")
@@ -1223,6 +1250,17 @@ namespace ShoppingApp.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("ShoppingApp.Models.OrderStatusEvent", b =>
+                {
+                    b.HasOne("ShoppingApp.Models.Order", "Order")
+                        .WithMany("StatusEvents")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("ShoppingApp.Models.PasswordResetToken", b =>
                 {
                     b.HasOne("ShoppingApp.Models.User", "User")
@@ -1295,6 +1333,8 @@ namespace ShoppingApp.Migrations
             modelBuilder.Entity("ShoppingApp.Models.Order", b =>
                 {
                     b.Navigation("OrderItems");
+
+                    b.Navigation("StatusEvents");
                 });
 
             modelBuilder.Entity("ShoppingApp.Models.Product", b =>

@@ -15,6 +15,7 @@ namespace ShoppingApp.Data
         public DbSet<CartItem> CartItems { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
+        public DbSet<OrderStatusEvent> OrderStatusEvents { get; set; } = null!;
         public DbSet<ChatbotLog> ChatbotLogs { get; set; }
         public DbSet<BrowseHistory> BrowseHistories { get; set; }
         public DbSet<HeroSlide> HeroSlides { get; set; } = null!;
@@ -167,6 +168,20 @@ namespace ShoppingApp.Data
             modelBuilder.Entity<SavedAddress>()
                 .Property(a => a.Country)
                 .HasMaxLength(80);
+
+            modelBuilder.Entity<OrderStatusEvent>()
+                .HasIndex(e => new { e.OrderId, e.CreatedAt })
+                .HasDatabaseName("IX_OrderStatusEvents_OrderId_CreatedAt");
+
+            modelBuilder.Entity<OrderStatusEvent>()
+                .HasOne(e => e.Order)
+                .WithMany(o => o.StatusEvents)
+                .HasForeignKey(e => e.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<OrderStatusEvent>()
+                .Property(e => e.Status)
+                .HasMaxLength(20);
 
             // Seed admin user (password: Admin@123)
             modelBuilder.Entity<User>().HasData(new User

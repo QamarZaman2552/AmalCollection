@@ -1,0 +1,46 @@
+@model ShoppingApp.Models.Order
+@functions {
+    private static string StatusText(string status) =>
+        (status ?? "").ToLowerInvariant() switch
+        {
+            "pending" => "Order placed",
+            "confirmed" => "Order confirmed",
+            "shipped" => "Shipped",
+            "delivered" => "Delivered",
+            "cancelled" => "Order cancelled",
+            _ => "Status updated"
+        };
+}
+@{
+    var events = (Model.StatusEvents ?? Enumerable.Empty<ShoppingApp.Models.OrderStatusEvent>())
+        .OrderBy(e => e.CreatedAt)
+        .ThenBy(e => e.Id)
+        .ToList();
+}
+<div class="otc-history">
+    <h2 class="otc-history-title"><i class="bi bi-clock-history" aria-hidden="true"></i> Tracking History</h2>
+    @if (events.Any())
+    {
+        <ol class="otc-history-list">
+            @for (var i = 0; i < events.Count; i++)
+            {
+                var ev = events[i];
+                var isCancelled = string.Equals(ev.Status, "cancelled", StringComparison.OrdinalIgnoreCase);
+                <li class="otc-history-item @(isCancelled ? "is-cancelled" : "is-done") @(i == events.Count - 1 ? "is-latest" : "")">
+                    <span class="otc-history-dot" aria-hidden="true"></span>
+                    <div>
+                        <div class="otc-history-label">@StatusText(ev.Status)</div>
+                        <div class="otc-history-date">@ev.CreatedAt.AddHours(5).ToString("dd MMM yyyy, hh:mm tt") (PKT)</div>
+                    </div>
+                </li>
+            }
+        </ol>
+    }
+    else
+    {
+        <div class="otc-history-empty">
+            <i class="bi bi-clock" aria-hidden="true"></i>
+            Tracking updates will appear here as your order progresses.
+        </div>
+    }
+</div>

@@ -28,5 +28,6 @@ namespace ShoppingApp.Models
         // Navigation
         public User? User { get; set; }
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+        public ICollection<OrderStatusEvent> StatusEvents { get; set; } = new List<OrderStatusEvent>();
     }
 }

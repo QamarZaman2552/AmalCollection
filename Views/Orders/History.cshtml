@@ -20,7 +20,6 @@
     {
         @foreach (var order in Model)
         {
-            int step = order.Status switch { "confirmed" => 1, "shipped" => 2, "delivered" => 3, _ => 0 };
             <div class="order-track-card">
 
                 <!-- Header -->
@@ -36,27 +35,7 @@
                 </div>
 
                 <!-- Tracking Timeline -->
-                <div class="otc-timeline">
-                    <div class="otc-step @(step >= 0 ? "done" : "")">
-                        <div class="otc-step-dot"><i class="bi bi-check-lg"></i></div>
-                        <div class="otc-step-label">Order Placed</div>
-                    </div>
-                    <div class="otc-line @(step >= 1 ? "done" : "")"></div>
-                    <div class="otc-step @(step >= 1 ? "done" : "")">
-                        <div class="otc-step-dot">@(step >= 1 ? Html.Raw("<i class=\"bi bi-check-lg\"></i>") : "2")</div>
-                        <div class="otc-step-label">Confirmed</div>
-                    </div>
-                    <div class="otc-line @(step >= 2 ? "done" : "")"></div>
-                    <div class="otc-step @(step >= 2 ? "done" : "")">
-                        <div class="otc-step-dot">@(step >= 2 ? Html.Raw("<i class=\"bi bi-check-lg\"></i>") : Html.Raw("<i class=\"bi bi-truck\"></i>"))</div>
-                        <div class="otc-step-label">Shipped</div>
-                    </div>
-                    <div class="otc-line @(step >= 3 ? "done" : "")"></div>
-                    <div class="otc-step @(step >= 3 ? "done" : "")">
-                        <div class="otc-step-dot">@(step >= 3 ? Html.Raw("<i class=\"bi bi-check-lg\"></i>") : Html.Raw("<i class=\"bi bi-house\"></i>"))</div>
-                        <div class="otc-step-label">Delivered</div>
-                    </div>
-                </div>
+                <partial name="_OrderTimeline" model="order" />
 
                 <!-- Items -->
                 <div class="otc-items">
@@ -93,6 +72,8 @@
                     <span>@(order.DeliveryCharge == 0 ? "Delivery: Free" : $"Delivery: PKR {order.DeliveryCharge:N0}")</span>
                     <span class="otc-total">Total: PKR @order.TotalAmount.ToString("N0")</span>
                 </div>
+
+                <partial name="_OrderStatusHistory" model="order" />
 
             </div>
         }

@@ -524,7 +524,17 @@ namespace ShoppingApp.Controllers
 
             if (order != null)
             {
+                var changed = !string.Equals(order.Status, status, StringComparison.OrdinalIgnoreCase);
                 order.Status = status;
+                if (changed)
+                {
+                    _db.OrderStatusEvents.Add(new OrderStatusEvent
+                    {
+                        OrderId = order.Id,
+                        Status = status,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
                 await _db.SaveChangesAsync();
                 TempData["Success"] = $"Order #{id} status updated to {status}.";
 

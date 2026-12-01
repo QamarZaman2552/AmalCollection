@@ -516,6 +516,7 @@ namespace ShoppingApp.Controllers
                 .Include(o => o.OrderItems)
                 .ThenInclude(oi => oi.Product)
                 .Include(o => o.User)
+                .Include(o => o.StatusEvents)
                 .FirstOrDefault(o => o.Id == id);
 
             var matched = false;
@@ -561,6 +562,7 @@ namespace ShoppingApp.Controllers
             var orders = _db.Orders
                 .Include(o => o.OrderItems)
                 .ThenInclude(oi => oi.Product)
+                .Include(o => o.StatusEvents)
                 .Where(o => o.UserId == UserId)
                 .OrderByDescending(o => o.CreatedAt)
                 .ToList();
