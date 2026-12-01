@@ -1,0 +1,146 @@
+@model ShoppingApp.Models.CouponUsageReport
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admin — Coupon Usage";
+    ViewData["SidebarActive"] = "coupons";
+}
+
+<style>
+    .cu-note {
+        display: flex; gap: 0.55rem; align-items: flex-start;
+        background: var(--bg-2); border: 1px solid var(--border);
+        border-left: 3px solid var(--accent-3); border-radius: var(--radius-sm);
+        padding: 0.8rem 1rem; font-size: 0.84rem; color: var(--text-2);
+        margin-bottom: 1.25rem;
+    }
+    .asc-sub { font-size: 0.72rem; color: var(--text-3); margin-top: 0.25rem; }
+    .cu-share { display: flex; align-items: center; gap: 0.5rem; min-width: 120px; }
+    .cu-share-bar { flex: 1; height: 6px; background: var(--bg-3); border-radius: 3px; overflow: hidden; }
+    .cu-share-bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-3)); border-radius: 3px; }
+    .cu-share-val { font-size: 0.75rem; color: var(--text-2); white-space: nowrap; }
+</style>
+
+<div class="admin-header">
+    <h1 class="section-title"><i class="bi bi-bar-chart-line"></i> Coupon Usage</h1>
+    <div class="admin-header-actions">
+        <a href="/Admin/Coupons"   class="btn-glass"><i class="bi bi-ticket-perforated"></i> Coupons</a>
+        <a href="/Admin/Analytics" class="btn-glass"><i class="bi bi-graph-up"></i> Analytics</a>
+        <a href="/Admin/Orders"    class="btn-glass"><i class="bi bi-truck"></i> Orders</a>
+    </div>
+</div>
+
+<div class="analytics-stats">
+    <div class="analytics-stat-card">
+        <div class="asc-icon"><i class="bi bi-ticket-perforated"></i></div>
+        <div class="asc-num">@Model.CouponOrders</div>
+        <div class="asc-label">Coupon orders</div>
+        <div class="asc-sub">@Model.CompletedOrders completed · @Model.CancelledOrders cancelled</div>
+    </div>
+    <div class="analytics-stat-card">
+        <div class="asc-icon"><i class="bi bi-scissors"></i></div>
+        <div class="asc-num">PKR @Model.DiscountGiven.ToString("N0")</div>
+        <div class="asc-label">Discount given</div>
+        <div class="asc-sub">across all coupon orders</div>
+    </div>
+    <div class="analytics-stat-card">
+        <div class="asc-icon"><i class="bi bi-cash-stack"></i></div>
+        <div class="asc-num">PKR @Model.NetRevenue.ToString("N0")</div>
+        <div class="asc-label">Net revenue</div>
+        <div class="asc-sub">avg PKR @Model.AverageOrder.ToString("N0") per order</div>
+    </div>
+    <div class="analytics-stat-card">
+        <div class="asc-icon"><i class="bi bi-pie-chart"></i></div>
+        <div class="asc-num">@Model.RevenueShare.ToString("0.#")%</div>
+        <div class="asc-label">Revenue share</div>
+        <div class="asc-sub">of PKR @Model.TotalNetRevenue.ToString("N0") net revenue</div>
+    </div>
+</div>
+
+<div class="cu-note">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <span>All-time totals. Cancelled orders still count as redemptions and discount given, but are excluded from net revenue, average order and revenue share.</span>
+</div>
+
+@if (!Model.Rows.Any())
+{
+    <div class="empty-state">
+        <div class="empty-icon"><i class="bi bi-bar-chart"></i></div>
+        <p>No coupon redemptions yet. Once customers use a coupon at checkout, their usage and revenue impact will appear here.</p>
+        <a href="/Admin/Coupons" class="btn-primary">Manage coupons</a>
+    </div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <caption class="visually-hidden">Coupon usage, discounts and revenue impact</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Coupon</th>
+                    <th scope="col">Redemptions</th>
+                    <th scope="col">Cancelled</th>
+                    <th scope="col">Discount given</th>
+                    <th scope="col">Net revenue</th>
+                    <th scope="col">Avg order</th>
+                    <th scope="col">Revenue share</th>
+                    <th scope="col">Last used</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    var share = Model.NetRevenue > 0 ? row.NetRevenue * 100m / Model.NetRevenue : 0m;
+                    <tr>
+                        <td>
+                            <strong class="order-num">@row.Code</strong>
+                            @if (!string.IsNullOrWhiteSpace(row.Description))
+                            {
+                                <div class="cell-sub">@row.Description</div>
+                            }
+                            else
+                            {
+                                <div class="cell-sub">No description</div>
+                            }
+                        </td>
+                        <td>
+                            @row.TotalRedemptions
+                            <div class="cell-sub">@row.CompletedRedemptions completed</div>
+                        </td>
+                        <td>
+                            @if (row.CancelledOrderCount > 0)
+                            {
+                                <span style="color:var(--red);font-weight:600;">@row.CancelledOrderCount</span>
+                            }
+                            else
+                            {
+                                <span class="cell-sub">—</span>
+                            }
+                        </td>
+                        <td>PKR @row.DiscountGiven.ToString("N0")</td>
+                        <td><strong>PKR @row.NetRevenue.ToString("N0")</strong></td>
+                        <td>PKR @row.AverageOrder.ToString("N0")</td>
+                        <td>
+                            <div class="cu-share">
+                                <span class="cu-share-bar" aria-hidden="true">
+                                    <span style="width:@share.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                                </span>
+                                <span class="cu-share-val">@share.ToString("0.#")%</span>
+                            </div>
+                        </td>
+                        <td class="cell-sub">
+                            @if (row.LastUsed.HasValue)
+                            {
+                                <div>@row.LastUsed.Value.AddHours(5).ToString("dd MMM yyyy")</div>
+                                <div>@row.LastUsed.Value.AddHours(5).ToString("hh:mm tt") (PKT)</div>
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

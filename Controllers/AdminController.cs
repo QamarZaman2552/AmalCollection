@@ -1007,6 +1007,60 @@ namespace ShoppingApp.Controllers
             return View(coupons);
         }
 
+        public IActionResult CouponUsage()
+        {
+            if (!IsAdmin) return RedirectToAction("Login", "Auth");
+
+            var couponOrders = _db.Orders
+                .Where(o => o.CouponCode != null && o.CouponCode != "")
+                .Select(o => new { o.CouponCode, o.DiscountAmount, o.TotalAmount, o.Status, o.CreatedAt })
+                .ToList();
+
+            var descriptions = _db.Coupons
+                .AsNoTracking()
+                .Select(c => new { c.Code, c.Description })
+                .ToList()
+                .ToDictionary(c => c.Code, c => c.Description, StringComparer.OrdinalIgnoreCase);
+
+            var totalNetRevenue = _db.Orders
+                .Where(o => o.Status != "cancelled")
+                .Sum(o => (decimal?)o.TotalAmount) ?? 0m;
+
+            var report = new CouponUsageReport { TotalNetRevenue = totalNetRevenue };
+
+            foreach (var group in couponOrders.GroupBy(o => o.CouponCode!.Trim().ToUpperInvariant()))
+            {
+                var orders = group.ToList();
+                var completed = orders
+                    .Where(o => !string.Equals(o.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                report.Rows.Add(new CouponUsageRow
+                {
+                    Code = group.Key,
+                    Description = descriptions.TryGetValue(group.Key, out var description) ? description : null,
+                    TotalRedemptions = orders.Count,
+                    CompletedRedemptions = completed.Count,
+                    CancelledOrderCount = orders.Count - completed.Count,
+                    DiscountGiven = orders.Sum(o => o.DiscountAmount),
+                    NetRevenue = completed.Sum(o => o.TotalAmount),
+                    LastUsed = orders.Max(o => o.CreatedAt)
+                });
+            }
+
+            report.CouponOrders = couponOrders.Count;
+            report.CancelledOrders = report.Rows.Sum(r => r.CancelledOrderCount);
+            report.CompletedOrders = report.CouponOrders - report.CancelledOrders;
+            report.DiscountGiven = report.Rows.Sum(r => r.DiscountGiven);
+            report.NetRevenue = report.Rows.Sum(r => r.NetRevenue);
+            report.Rows = report.Rows
+                .OrderByDescending(r => r.NetRevenue)
+                .ThenByDescending(r => r.TotalRedemptions)
+                .ToList();
+
+            return View(report);
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult AddCoupon(
