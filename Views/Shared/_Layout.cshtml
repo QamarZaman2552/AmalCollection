@@ -154,6 +154,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/pages.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/prototype.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/quick-view.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/print.css" media="print" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
@@ -482,6 +483,8 @@
     </div>
 
     <!-- ─── Mini Cart Drawer ─────────────────────────────── -->
+    <partial name="_QuickView" />
+
     <div class="mc-backdrop" id="mcBackdrop"></div>
     <aside class="mc-drawer" id="mcDrawer" role="dialog" aria-modal="true" aria-label="Shopping cart" aria-hidden="true" inert>
         <div class="mc-head">
@@ -501,6 +504,7 @@
 
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/quick-view.js" asp-append-version="true"></script>
     <script src="~/js/newsletter.js" asp-append-version="true"></script>
     <script src="~/js/submit-guard.js" asp-append-version="true"></script>
     <script src="~/js/ajax-nav.js" asp-append-version="true"></script>

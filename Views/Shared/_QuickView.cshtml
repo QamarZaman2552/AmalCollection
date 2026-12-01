@@ -1,0 +1,65 @@
+@* Quick-view modal — populated by wwwroot/js/quick-view.js from /Products/QuickView/{id}. *@
+<div class="modal fade ac-quickview" id="quickViewModal" tabindex="-1" aria-labelledby="quickViewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <button type="button" class="btn-close ac-qv-close" data-bs-dismiss="modal" aria-label="Close quick view"></button>
+            <div class="modal-body">
+
+                <div class="ac-qv-loading" data-qv-loading role="status">
+                    <span class="spinner-border" aria-hidden="true"></span>
+                    <span>Loading product…</span>
+                </div>
+
+                <div class="ac-qv-error" data-qv-error hidden>
+                    <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                    <p>Sorry, we couldn't load this product.</p>
+                    <button type="button" class="btn btn-outline-dark btn-sm" data-qv-retry>Try again</button>
+                </div>
+
+                <div class="ac-qv-grid" data-qv-content hidden>
+                    <div class="ac-qv-media">
+                        <img data-qv-image src="/images/placeholder.jpg" alt="" width="720" height="960" loading="lazy" decoding="async" />
+                        <span class="ac-qv-discount" data-qv-discount hidden></span>
+                    </div>
+
+                    <div class="ac-qv-info">
+                        <div class="ac-qv-cat" data-qv-cat></div>
+                        <h2 class="ac-qv-title" id="quickViewTitle" data-qv-title></h2>
+                        <div class="ac-qv-rating" data-qv-rating></div>
+
+                        <div class="ac-qv-price">
+                            <span class="price-final" data-qv-price></span>
+                            <span class="price-original" data-qv-original hidden></span>
+                        </div>
+
+                        <p class="ac-qv-desc" data-qv-desc></p>
+                        <div class="ac-qv-chips" data-qv-attrs hidden></div>
+                        <div class="ac-qv-options" data-qv-options hidden></div>
+                        <div class="ac-qv-delivery" data-qv-delivery></div>
+                        <div class="ac-qv-stock" data-qv-stock aria-live="polite"></div>
+
+                        <div class="ac-qv-actions">
+                            <div class="ac-qv-qty" data-qv-qty hidden>
+                                <button type="button" class="ac-qv-qty-btn" data-qv-minus aria-label="Decrease quantity">&minus;</button>
+                                <input type="number" value="1" min="1" max="1" inputmode="numeric" aria-label="Quantity" data-qv-qty-input />
+                                <button type="button" class="ac-qv-qty-btn" data-qv-plus aria-label="Increase quantity">+</button>
+                            </div>
+                            <button type="button" class="btn btn-gold ac-qv-add" data-qv-add hidden>
+                                <i class="bi bi-bag-plus me-1" aria-hidden="true"></i> Add to Cart
+                            </button>
+                            <a class="btn btn-gold ac-qv-select" data-qv-select hidden>
+                                <i class="bi bi-sliders2 me-1" aria-hidden="true"></i> Select Options
+                            </a>
+                            <button type="button" class="btn btn-outline-dark ac-qv-out" data-qv-out hidden disabled>Out of Stock</button>
+                        </div>
+
+                        <a class="ac-qv-details" data-qv-details>
+                            View full details <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>

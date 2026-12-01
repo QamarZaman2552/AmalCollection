@@ -953,6 +953,9 @@ pageInit(initFilterDrawer);
       color: url.searchParams.get('color')
     }, link).finally(function () { link.removeAttribute('data-busy'); });
   });
+
+  // Exposed for the quick-view modal add-to-cart button.
+  window.acAddToCart = add;
 })();
 
 // ═══════════ Live Search Suggestions ═══════════════════════════════

@@ -237,6 +237,65 @@ namespace ShoppingApp.Controllers
                 .ToList();
         }
 
+        // ─── Quick view (product card modal) ─────────────────────
+        [HttpGet]
+        public async Task<IActionResult> QuickView(int id)
+        {
+            var product = await _db.Products
+                .AsNoTracking()
+                .Include(p => p.Images)
+                .FirstOrDefaultAsync(p => p.Id == id);
+            if (product == null)
+                return NotFound(new { ok = false, message = "Product not found." });
+
+            var ratings = await _reviews.GetAsync(new[] { id });
+            var rating = ratings.GetValueOrDefault(id);
+
+            static string[] SplitList(string? raw) => (raw ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            var sizes = SplitList(product.Sizes);
+            var colors = SplitList(product.Colors);
+
+            var cover = ImageUrl.Src(product.ImagePath, 720);
+            var gallery = new List<string> { cover };
+            foreach (var image in product.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id))
+            {
+                var src = ImageUrl.Src(image.ImagePath, 720);
+                if (!gallery.Contains(src)) gallery.Add(src);
+            }
+
+            return Json(new
+            {
+                ok = true,
+                id = product.Id,
+                name = product.Name,
+                description = product.Description ?? "",
+                price = product.FinalPrice,
+                originalPrice = product.Price,
+                discount = product.Discount,
+                image = cover,
+                imageSrcset = ImageUrl.SrcSet(product.ImagePath, new[] { 480, 720, 960 }),
+                images = gallery.Take(4),
+                detailUrl = Url.Action("Detail", "Products", new { id = product.Id }),
+                category = product.Category ?? "",
+                season = product.Season ?? "",
+                fabric = product.Fabric ?? "",
+                stitchedType = product.StitchedType ?? "",
+                pieces = product.Pieces,
+                brand = product.Brand ?? "",
+                stock = product.Stock,
+                inStock = product.Stock > 0,
+                sizes,
+                colors,
+                hasOptions = sizes.Length > 0 || colors.Length > 0,
+                rating = Math.Round(rating.Average, 1),
+                reviewCount = rating.Count,
+                freeDelivery = product.IsFreeDelivery,
+                deliveryCharge = product.DeliveryCharge ?? 0m
+            });
+        }
+
         // ─── Product Detail ──────────────────────────────────────
         public async Task<IActionResult> Detail(int id)
         {
