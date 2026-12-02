@@ -13,6 +13,8 @@
             <div class="alert alert-error"><i class="bi bi-exclamation-circle me-1"></i> @ViewBag.Error</div>
         }
 
+        <partial name="_GoogleButton" />
+
         <form data-noajax data-submit-guard data-guard-label="Signing in…" method="post" action="/Auth/Login" class="auth-form" autocomplete="off">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />

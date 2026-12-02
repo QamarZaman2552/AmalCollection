@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,8 @@ using Serilog;
 using ShoppingApp.Data;
 using ShoppingApp.Models;
 using ShoppingApp.Services;
+using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -53,13 +56,18 @@ builder.Services.AddRateLimiter(options =>
                     QueueLimit = 10
                 }));
 
-    // Stricter limit for auth endpoints
-    options.AddFixedWindowLimiter("AuthPolicy", opt =>
-    {
-        opt.PermitLimit = 5;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 2;
-    });
+    // Stricter per-IP limit for auth endpoints. A named fixed-window limiter
+    // would be shared by every caller, so partition it by client IP.
+    options.AddPolicy("AuthPolicy", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 2
+            }));
 
     options.AddFixedWindowLimiter("CheckoutPolicy", opt =>
     {
@@ -110,6 +118,87 @@ else if (emailTransport != "api" && emailSettings.Enabled && !string.IsNullOrWhi
 else
 {
     builder.Services.AddScoped<IEmailSender, DevEmailSender>();
+}
+
+// Google sign-in (optional). Credentials come from user-secrets in
+// development and environment variables in production; never from the repo.
+var googleAuth = builder.Configuration.GetSection("Authentication:Google").Get<GoogleAuthOptions>()
+    ?? new GoogleAuthOptions();
+googleAuth.Enabled = !string.IsNullOrWhiteSpace(googleAuth.ClientId)
+    && !string.IsNullOrWhiteSpace(googleAuth.ClientSecret);
+builder.Services.AddSingleton(googleAuth);
+
+const string ExternalAuthScheme = "External";
+var authBuilder = builder.Services.AddAuthentication();
+authBuilder.AddCookie(ExternalAuthScheme, options =>
+{
+    options.Cookie.Name = ".Amal.External";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.IsEssential = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.None
+        : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+    options.SlidingExpiration = false;
+});
+
+if (googleAuth.Enabled)
+{
+    authBuilder.AddGoogle(options =>
+    {
+        options.ClientId = googleAuth.ClientId!;
+        options.ClientSecret = googleAuth.ClientSecret!;
+        options.CallbackPath = "/signin-google";
+        options.SignInScheme = ExternalAuthScheme;
+        options.UsePkce = true;
+        options.SaveTokens = false;
+
+        options.CorrelationCookie.Name = ".Amal.Google.Correlation";
+        options.CorrelationCookie.HttpOnly = true;
+        options.CorrelationCookie.IsEssential = true;
+        options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        options.CorrelationCookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.None
+            : CookieSecurePolicy.Always;
+
+        options.Events.OnCreatingTicket = context =>
+        {
+            // Google returns email_verified in the userinfo document. Add it
+            // explicitly so account linking can require a verified address.
+            if (context.User.ValueKind == JsonValueKind.Object &&
+                context.User.TryGetProperty("email_verified", out var verified))
+            {
+                var value = verified.ValueKind switch
+                {
+                    JsonValueKind.True => "true",
+                    JsonValueKind.False => "false",
+                    _ => verified.ToString()
+                };
+                context.Identity?.AddClaim(new Claim("email_verified", value));
+            }
+            return Task.CompletedTask;
+        };
+
+        options.Events.OnRemoteFailure = context =>
+        {
+            // Cancelled consent or an invalid state should return to the
+            // login page, not a raw 401. Keep a local returnUrl when present.
+            var returnUrl = "";
+            if (context.Properties?.Items.TryGetValue("returnUrl", out var ru) == true &&
+                !string.IsNullOrWhiteSpace(ru) &&
+                ru.StartsWith("/", StringComparison.Ordinal) &&
+                !ru.StartsWith("//", StringComparison.Ordinal))
+            {
+                returnUrl = "&returnUrl=" + Uri.EscapeDataString(ru);
+            }
+
+            context.Response.Redirect(
+                context.Request.PathBase + "/Auth/Login?googleError=1" + returnUrl);
+            context.HandleResponse();
+            return Task.CompletedTask;
+        };
+    });
 }
 
 // Application Services
@@ -317,6 +406,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseRouting();
 app.UseRateLimiter();
 app.UseSession();
+app.UseAuthentication();
 app.UseAntiforgery();
 app.UseAuthorization();
 

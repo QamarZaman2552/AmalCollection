@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using ShoppingApp.Data;
 using ShoppingApp.Models;
 
@@ -39,7 +40,12 @@ namespace ShoppingApp.Services
             if (user.IsLocked)
                 return (null, "Your account is locked due to too many failed attempts. Contact support.");
 
-            if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+            if (string.IsNullOrWhiteSpace(user.PasswordHash))
+                return (null, user.GoogleId != null
+                    ? "This account uses Google sign-in. Please use Continue with Google."
+                    : "Invalid email or password.");
+
+            if (string.IsNullOrWhiteSpace(password) || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
             {
                 user.FailedAttempts++;
                 if (user.FailedAttempts >= 5)
@@ -55,6 +61,111 @@ namespace ShoppingApp.Services
             user.FailedAttempts = 0;
             _db.SaveChanges();
             return (user, null);
+        }
+
+        /// <summary>
+        /// Resolves a Google identity to a local user. New verified Google
+        /// emails get a customer account; an existing password account with
+        /// the same email must confirm its password before it is linked.
+        /// </summary>
+        public GoogleLoginResult LoginWithGoogle(string googleId, string email, string fullName)
+        {
+            if (string.IsNullOrWhiteSpace(googleId))
+                return GoogleLoginResult.Failed("Google did not return an account id.");
+
+            var normalizedEmail = (email ?? "").Trim();
+            if (normalizedEmail.Length == 0)
+                return GoogleLoginResult.Failed("Google did not return an email address.");
+
+            var linked = _db.Users.FirstOrDefault(u => u.GoogleId == googleId);
+            if (linked != null)
+            {
+                if (linked.Role == "admin")
+                    return GoogleLoginResult.Failed("Admin accounts must sign in with their password.");
+                if (linked.IsLocked)
+                    return GoogleLoginResult.Failed("Your account is locked. Please contact support.");
+                return GoogleLoginResult.Success(linked);
+            }
+
+            var existing = _db.Users.FirstOrDefault(u => u.Email == normalizedEmail);
+            if (existing != null)
+            {
+                if (existing.Role == "admin")
+                    return GoogleLoginResult.Failed("Admin accounts must sign in with their password.");
+
+                if (existing.IsLocked)
+                    return GoogleLoginResult.Failed("Your account is locked. Please contact support.");
+
+                if (!string.IsNullOrEmpty(existing.GoogleId))
+                    return GoogleLoginResult.Failed(
+                        "This email is already linked to a different Google account. Please sign in with your password.");
+
+                if (!string.IsNullOrWhiteSpace(existing.PasswordHash))
+                    return GoogleLoginResult.LinkRequired(existing);
+
+                // Defensive: a Google-only account that predates the link.
+                existing.GoogleId = googleId;
+                _db.SaveChanges();
+                return GoogleLoginResult.Success(existing);
+            }
+
+            var name = string.IsNullOrWhiteSpace(fullName)
+                ? normalizedEmail.Split('@')[0]
+                : fullName.Trim();
+
+            var user = new User
+            {
+                FullName = name,
+                Email = normalizedEmail,
+                PasswordHash = null,
+                GoogleId = googleId,
+                Phone = null,
+                Role = "customer"
+            };
+            _db.Users.Add(user);
+
+            try
+            {
+                _db.SaveChanges();
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent request may have created the same account.
+                _db.Entry(user).State = EntityState.Detached;
+                var raced = _db.Users.FirstOrDefault(u => u.GoogleId == googleId);
+                if (raced != null && !raced.IsLocked)
+                    return GoogleLoginResult.Success(raced);
+                return GoogleLoginResult.Failed("Could not sign in with Google. Please try again.");
+            }
+
+            return GoogleLoginResult.Success(user);
+        }
+
+        /// <summary>Links Google to an existing password account after its password was confirmed.</summary>
+        public (bool ok, string? error) LinkGoogle(int userId, string googleId)
+        {
+            if (string.IsNullOrWhiteSpace(googleId))
+                return (false, "Google account id is missing.");
+
+            var user = _db.Users.FirstOrDefault(u => u.Id == userId);
+            if (user == null)
+                return (false, "User not found.");
+            if (user.Role == "admin")
+                return (false, "Admin accounts cannot use Google sign-in.");
+            if (user.IsLocked)
+                return (false, "Your account is locked. Please contact support.");
+
+            if (!string.IsNullOrEmpty(user.GoogleId))
+                return user.GoogleId == googleId
+                    ? (true, null)
+                    : (false, "This account is already linked to a different Google account.");
+
+            if (_db.Users.Any(u => u.Id != userId && u.GoogleId == googleId))
+                return (false, "This Google account is already linked to another user.");
+
+            user.GoogleId = googleId;
+            _db.SaveChanges();
+            return (true, null);
         }
 
         public User? GetById(int id) =>
@@ -181,5 +292,19 @@ namespace ShoppingApp.Services
 
             return (true, null);
         }
+    }
+
+    public enum GoogleLoginStatus
+    {
+        Success,
+        LinkRequired,
+        Failed
+    }
+
+    public sealed record GoogleLoginResult(GoogleLoginStatus Status, User? User, string? Error)
+    {
+        public static GoogleLoginResult Success(User user) => new(GoogleLoginStatus.Success, user, null);
+        public static GoogleLoginResult LinkRequired(User user) => new(GoogleLoginStatus.LinkRequired, user, null);
+        public static GoogleLoginResult Failed(string error) => new(GoogleLoginStatus.Failed, null, error);
     }
 }

@@ -1,0 +1,40 @@
+@{
+    ViewData["Title"] = "Link Google Account";
+}
+
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-logo"><span>Amal <em style="font-style:normal;color:var(--gold);">Collection</em></span></div>
+        <h1 class="auth-title">Confirm Your Password</h1>
+        <p class="auth-sub">This email already has an account. Enter its password once to link Google sign-in.</p>
+
+        @if (ViewBag.Error != null)
+        {
+            <div class="alert alert-error"><i class="bi bi-exclamation-circle me-1"></i> @ViewBag.Error</div>
+        }
+
+        <div class="link-google-email">
+            <i class="bi bi-google" aria-hidden="true"></i>
+            <span>@ViewBag.Email</span>
+        </div>
+
+        <form data-noajax data-submit-guard data-guard-label="Linking…" method="post" action="/Auth/LinkGoogle" class="auth-form" autocomplete="off">
+            @Html.AntiForgeryToken()
+            <div class="form-group">
+                <label for="linkPassword">Existing Password</label>
+                <div class="pw-field">
+                    <input type="password" id="linkPassword" name="password" placeholder="Enter your current password" required autocomplete="current-password" autofocus />
+                    <button type="button" class="pw-toggle" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-gold w-100 py-2">Link Google &amp; Sign In</button>
+        </form>
+
+        <p class="auth-switch">
+            <a href="/Auth/ForgotPassword?returnUrl=@System.Net.WebUtility.UrlEncode(ViewBag.ReturnUrl as string)">Forgot password?</a>
+        </p>
+        <p class="auth-switch" style="margin-top:0.4rem;">
+            <a href="/Auth/Login?returnUrl=@System.Net.WebUtility.UrlEncode(ViewBag.ReturnUrl as string)">Cancel and sign in with password</a>
+        </p>
+    </div>
+</div>

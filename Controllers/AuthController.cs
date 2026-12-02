@@ -1,20 +1,34 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ShoppingApp.Models;
 using ShoppingApp.Services;
+using System.Security.Claims;
+using System.Text.Json;
 
 namespace ShoppingApp.Controllers
 {
     public class AuthController : Controller
     {
+        private const string ExternalScheme = "External";
+        private const string PendingGoogleLinkKey = "GoogleLinkPending";
+
         private readonly AuthService _auth;
         private readonly IEmailSender _emailSender;
         private readonly EmailSettings _emailSettings;
+        private readonly GoogleAuthOptions _googleAuth;
 
-        public AuthController(AuthService auth, IEmailSender emailSender, EmailSettings emailSettings)
+        public AuthController(
+            AuthService auth,
+            IEmailSender emailSender,
+            EmailSettings emailSettings,
+            GoogleAuthOptions googleAuth)
         {
             _auth = auth;
             _emailSender = emailSender;
             _emailSettings = emailSettings;
+            _googleAuth = googleAuth;
         }
 
         private string SiteUrl =>
@@ -79,9 +93,7 @@ namespace ShoppingApp.Controllers
                 }
             }
 
-            HttpContext.Session.SetInt32("UserId", user.Id);
-            HttpContext.Session.SetString("UserName", user.FullName);
-            HttpContext.Session.SetString("UserRole", user.Role);
+            SignInUser(user);
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
@@ -94,6 +106,12 @@ namespace ShoppingApp.Controllers
         public IActionResult Login(string? returnUrl = null)
         {
             ViewBag.ReturnUrl = returnUrl;
+
+            if (TempData["AuthError"] is string authError)
+                ViewBag.Error = authError;
+            else if (Request.Query.ContainsKey("googleError"))
+                ViewBag.Error = "Google sign-in was cancelled or could not be completed. Please try again.";
+
             return View();
         }
 
@@ -118,6 +136,14 @@ namespace ShoppingApp.Controllers
             var (user, error) = _auth.Login(email, password);
             if (user == null)
             {
+                // Google-only accounts should be pointed at the Google button,
+                // but that is not a password-guessing attempt.
+                if (error?.Contains("Continue with Google", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    ViewBag.Error = error;
+                    return View();
+                }
+
                 // Track failed attempts per IP
                 var attemptsStr = HttpContext.Session.GetString(attemptKey) ?? "0";
                 int attempts = int.TryParse(attemptsStr, out var a) ? a : 0;
@@ -141,11 +167,7 @@ namespace ShoppingApp.Controllers
             // Success - clear lockout tracking and old session data
             HttpContext.Session.Remove(lockoutKey);
             HttpContext.Session.Remove(attemptKey);
-            HttpContext.Session.Clear();
-
-            HttpContext.Session.SetInt32("UserId", user.Id);
-            HttpContext.Session.SetString("UserName", user.FullName);
-            HttpContext.Session.SetString("UserRole", user.Role);
+            SignInUser(user);
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
@@ -154,6 +176,144 @@ namespace ShoppingApp.Controllers
                 return RedirectToAction("Products", "Admin");
 
             return RedirectToAction("Index", "Products");
+        }
+
+        // ─── Google Sign-In ─────────────────────────────────────
+        [HttpGet]
+        [EnableRateLimiting("AuthPolicy")]
+        public IActionResult GoogleLogin(string? returnUrl = null)
+        {
+            if (!_googleAuth.Enabled)
+            {
+                TempData["AuthError"] = "Google sign-in is not configured.";
+                return RedirectToAction(nameof(Login), new { returnUrl = SafeReturnUrl(returnUrl) });
+            }
+
+            var properties = new AuthenticationProperties
+            {
+                RedirectUri = Url.Action(nameof(GoogleCallback), "Auth")
+            };
+            properties.Items["returnUrl"] = SafeReturnUrl(returnUrl) ?? "";
+
+            return Challenge(properties, GoogleDefaults.AuthenticationScheme);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GoogleCallback()
+        {
+            var result = await HttpContext.AuthenticateAsync(ExternalScheme);
+            if (!result.Succeeded || result.Principal == null)
+            {
+                TempData["AuthError"] = "Google sign-in could not be completed. Please try again.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            var principal = result.Principal;
+            var googleId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            var email = principal.FindFirstValue(ClaimTypes.Email)
+                ?? principal.FindFirstValue("email");
+            var fullName = principal.FindFirstValue(ClaimTypes.Name) ?? "";
+            var emailVerified = principal.FindFirstValue("email_verified");
+            var returnUrl = SafeReturnUrl(GetItem(result.Properties, "returnUrl"));
+
+            await HttpContext.SignOutAsync(ExternalScheme);
+
+            if (string.IsNullOrWhiteSpace(googleId) || string.IsNullOrWhiteSpace(email))
+            {
+                TempData["AuthError"] = "Google did not return the required account information.";
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+
+            if (!string.Equals(emailVerified, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["AuthError"] = "Your Google email address is not verified, so sign-in was stopped.";
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+
+            var outcome = _auth.LoginWithGoogle(googleId, email, fullName);
+            if (outcome.Status == GoogleLoginStatus.Failed || outcome.User == null)
+            {
+                TempData["AuthError"] = outcome.Error ?? "Google sign-in failed. Please try again.";
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+
+            if (outcome.Status == GoogleLoginStatus.LinkRequired)
+            {
+                var pending = new PendingGoogleLink(
+                    outcome.User.Id,
+                    googleId,
+                    outcome.User.Email,
+                    returnUrl,
+                    DateTime.UtcNow);
+                HttpContext.Session.SetString(PendingGoogleLinkKey, JsonSerializer.Serialize(pending));
+                return RedirectToAction(nameof(LinkGoogle));
+            }
+
+            SignInUser(outcome.User);
+            return RedirectAfterLogin(returnUrl, outcome.User);
+        }
+
+        [HttpGet]
+        public IActionResult LinkGoogle()
+        {
+            var pending = ReadPendingGoogleLink();
+            if (pending == null)
+            {
+                TempData["AuthError"] = "The Google link request expired. Please sign in again.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            ViewBag.Email = pending.Email;
+            ViewBag.ReturnUrl = pending.ReturnUrl;
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AuthPolicy")]
+        public IActionResult LinkGoogle(string password)
+        {
+            var pending = ReadPendingGoogleLink();
+            if (pending == null)
+            {
+                TempData["AuthError"] = "The Google link request expired. Please sign in again.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            ViewBag.Email = pending.Email;
+            ViewBag.ReturnUrl = pending.ReturnUrl;
+
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                ViewBag.Error = "Please enter your existing password.";
+                return View();
+            }
+
+            var (user, error) = _auth.Login(pending.Email, password);
+            if (user == null)
+            {
+                ViewBag.Error = error;
+                return View();
+            }
+
+            if (user.Id != pending.UserId || user.Role == "admin")
+            {
+                ClearPendingGoogleLink();
+                TempData["AuthError"] = "This account cannot be linked with Google.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            var (ok, linkError) = _auth.LinkGoogle(user.Id, pending.GoogleId);
+            if (!ok)
+            {
+                ClearPendingGoogleLink();
+                TempData["AuthError"] = linkError ?? "Could not link Google to this account.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            ClearPendingGoogleLink();
+            SignInUser(user);
+            return RedirectAfterLogin(pending.ReturnUrl, user);
         }
 
         // ─── Logout ─────────────────────────────────────────────
@@ -314,6 +474,66 @@ namespace ShoppingApp.Controllers
             TempData["Success"] = "Password updated. You can sign in now.";
             return RedirectToAction("Login", new { returnUrl });
         }
+
+        // ─── Auth helpers ───────────────────────────────────────
+        private void SignInUser(User user)
+        {
+            HttpContext.Session.Clear();
+            HttpContext.Session.SetInt32("UserId", user.Id);
+            HttpContext.Session.SetString("UserName", user.FullName);
+            HttpContext.Session.SetString("UserRole", user.Role);
+        }
+
+        private string? SafeReturnUrl(string? returnUrl) =>
+            !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+                ? returnUrl
+                : null;
+
+        private IActionResult RedirectAfterLogin(string? returnUrl, User user)
+        {
+            if (SafeReturnUrl(returnUrl) is string local)
+                return Redirect(local);
+
+            return user.Role == "admin"
+                ? RedirectToAction("Products", "Admin")
+                : RedirectToAction("Index", "Products");
+        }
+
+        private static string? GetItem(AuthenticationProperties? properties, string key) =>
+            properties != null && properties.Items.TryGetValue(key, out var value) ? value : null;
+
+        private PendingGoogleLink? ReadPendingGoogleLink()
+        {
+            var json = HttpContext.Session.GetString(PendingGoogleLinkKey);
+            if (string.IsNullOrEmpty(json))
+                return null;
+
+            try
+            {
+                var pending = JsonSerializer.Deserialize<PendingGoogleLink>(json);
+                if (pending == null || pending.IssuedAtUtc < DateTime.UtcNow.AddMinutes(-10))
+                {
+                    ClearPendingGoogleLink();
+                    return null;
+                }
+                return pending;
+            }
+            catch (JsonException)
+            {
+                ClearPendingGoogleLink();
+                return null;
+            }
+        }
+
+        private void ClearPendingGoogleLink() =>
+            HttpContext.Session.Remove(PendingGoogleLinkKey);
+
+        private sealed record PendingGoogleLink(
+            int UserId,
+            string GoogleId,
+            string Email,
+            string? ReturnUrl,
+            DateTime IssuedAtUtc);
 
         private static bool IsStrongPassword(string pw)
         {

@@ -12,8 +12,12 @@ namespace ShoppingApp.Models
         [Required, EmailAddress]
         public string Email { get; set; } = string.Empty;
 
-        [Required]
-        public string PasswordHash { get; set; } = string.Empty;
+        // Null for accounts that only sign in with Google.
+        public string? PasswordHash { get; set; }
+
+        // Google "sub" claim. Null for password-only accounts.
+        [MaxLength(255)]
+        public string? GoogleId { get; set; }
 
         public string? Phone { get; set; }
 

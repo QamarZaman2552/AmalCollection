@@ -39,6 +39,16 @@ namespace ShoppingApp.Data
                 .IsUnique()
                 .HasDatabaseName("IX_Users_Email");
 
+            modelBuilder.Entity<User>()
+                .Property(u => u.GoogleId)
+                .HasMaxLength(255);
+
+            modelBuilder.Entity<User>()
+                .HasIndex(u => u.GoogleId)
+                .IsUnique()
+                .HasFilter("[GoogleId] IS NOT NULL")
+                .HasDatabaseName("IX_Users_GoogleId");
+
             modelBuilder.Entity<Product>()
                 .HasIndex(p => p.Category)
                 .HasDatabaseName("IX_Products_Category");

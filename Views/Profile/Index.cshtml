@@ -17,6 +17,10 @@
         <div class="profile-hero-info">
             <h1 class="profile-name">@Model.FullName</h1>
             <div class="profile-email"><i class="bi bi-envelope me-1"></i>@Model.Email</div>
+            @if (!string.IsNullOrEmpty(Model.GoogleId))
+            {
+                <div class="profile-email"><i class="bi bi-google me-1"></i>Google account linked</div>
+            }
             @if (!string.IsNullOrEmpty(Model.Phone))
             {
                 <div class="profile-phone"><i class="bi bi-phone me-1"></i>@Model.Phone</div>
@@ -184,9 +188,16 @@
 
         <!-- Change Password (OTP verification) -->
         <div class="profile-form-card">
-            <h2 class="profile-form-title"><i class="bi bi-lock me-1"></i>Change Password</h2>
+            <h2 class="profile-form-title"><i class="bi bi-lock me-1"></i>@(Model.PasswordHash == null ? "Set a Password" : "Change Password")</h2>
             <p style="font-size:0.8rem;color:var(--text-2);margin-bottom:1rem;">
-                A 6-digit verification code will be sent to <strong>@Model.Email</strong> before changing your password.
+                @if (Model.PasswordHash == null)
+                {
+                    <text>Your account currently signs in with Google. Set a password to also sign in with your email. A 6-digit verification code will be sent to <strong>@Model.Email</strong>.</text>
+                }
+                else
+                {
+                    <text>A 6-digit verification code will be sent to <strong>@Model.Email</strong> before changing your password.</text>
+                }
             </p>
 
             @if (TempData["OtpSent"] != null || ViewBag.OtpSent == true)
@@ -225,7 +236,7 @@
                         </div>
                         <div class="pw-match"></div>
                     </div>
-                    <button type="submit" class="btn-primary">Verify & Change Password</button>
+                    <button type="submit" class="btn-primary">@(Model.PasswordHash == null ? "Verify & Set Password" : "Verify & Change Password")</button>
                 </form>
             }
             else
