@@ -38,6 +38,10 @@ namespace ShoppingApp.Controllers
             if (user == null) return NotFound();
 
             ViewBag.ReturnUrl = Request.Query["returnUrl"].ToString();
+
+            if (Request.Query.ContainsKey("googleLinkError"))
+                TempData["Error"] = "Google connection was cancelled or could not be completed. Please try again.";
+
             // Keep OTP form visible across refresh / failed change-password attempts
             if (TempData["OtpSent"] != null)
             {
@@ -182,6 +186,22 @@ namespace ShoppingApp.Controllers
 
             TempData["OtpSent"] = null;
             TempData["Success"] = "Password changed successfully!";
+            return RedirectToAction("Index");
+        }
+
+        // ─── Disconnect Google (password-confirmed) ─────────────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult UnlinkGoogle(string password)
+        {
+            if (UserId == null) return RedirectToAction("Login", "Auth");
+
+            var (ok, error) = _auth.UnlinkGoogle(UserId.Value, password);
+            if (ok)
+                TempData["Success"] = "Google account disconnected. You can still sign in with your email and password.";
+            else
+                TempData["Error"] = error ?? "Could not disconnect Google.";
+
             return RedirectToAction("Index");
         }
 

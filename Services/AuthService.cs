@@ -168,6 +168,35 @@ namespace ShoppingApp.Services
             return (true, null);
         }
 
+        /// <summary>
+        /// Disconnects Google from a password account after confirming the
+        /// current password, so email/password sign-in keeps working.
+        /// </summary>
+        public (bool ok, string? error) UnlinkGoogle(int userId, string password)
+        {
+            var user = _db.Users.FirstOrDefault(u => u.Id == userId);
+            if (user == null)
+                return (false, "User not found.");
+            if (user.Role == "admin")
+                return (false, "Admin accounts cannot use Google sign-in.");
+            if (string.IsNullOrEmpty(user.GoogleId))
+                return (false, "Google is not connected to this account.");
+            if (string.IsNullOrWhiteSpace(user.PasswordHash))
+                return (false, "Set a password before disconnecting Google, so you do not lose access.");
+            if (string.IsNullOrWhiteSpace(password))
+                return (false, "Please enter your current password.");
+
+            // Reuse the normal login checks so failed attempts, lockout and
+            // password verification behave exactly like a password sign-in.
+            var (confirmed, error) = Login(user.Email, password);
+            if (confirmed == null || confirmed.Id != userId)
+                return (false, error ?? "Invalid password.");
+
+            user.GoogleId = null;
+            _db.SaveChanges();
+            return (true, null);
+        }
+
         public User? GetById(int id) =>
             _db.Users.FirstOrDefault(u => u.Id == id);
 

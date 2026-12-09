@@ -182,6 +182,15 @@ if (googleAuth.Enabled)
 
         options.Events.OnRemoteFailure = context =>
         {
+            // A cancelled connect attempt should return to the profile page,
+            // while a normal sign-in failure goes back to the login page.
+            if (context.Properties?.Items.ContainsKey("linkUserId") == true)
+            {
+                context.Response.Redirect(context.Request.PathBase + "/Profile?googleLinkError=1");
+                context.HandleResponse();
+                return Task.CompletedTask;
+            }
+
             // Cancelled consent or an invalid state should return to the
             // login page, not a raw 401. Keep a local returnUrl when present.
             var returnUrl = "";

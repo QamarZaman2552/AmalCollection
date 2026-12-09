@@ -181,19 +181,45 @@ namespace ShoppingApp.Controllers
         // ─── Google Sign-In ─────────────────────────────────────
         [HttpGet]
         [EnableRateLimiting("AuthPolicy")]
-        public IActionResult GoogleLogin(string? returnUrl = null)
+        public IActionResult GoogleLogin(string? returnUrl = null, bool link = false)
         {
             if (!_googleAuth.Enabled)
             {
+                if (link)
+                {
+                    TempData["Error"] = "Google sign-in is not configured.";
+                    return RedirectToAction("Index", "Profile");
+                }
+
                 TempData["AuthError"] = "Google sign-in is not configured.";
                 return RedirectToAction(nameof(Login), new { returnUrl = SafeReturnUrl(returnUrl) });
+            }
+
+            int? linkUserId = null;
+            if (link)
+            {
+                linkUserId = HttpContext.Session.GetInt32("UserId");
+                if (linkUserId == null)
+                {
+                    TempData["AuthError"] = "Please sign in before connecting Google.";
+                    return RedirectToAction(nameof(Login), new { returnUrl = "/Profile" });
+                }
+
+                var user = _auth.GetById(linkUserId.Value);
+                if (user == null || user.Role == "admin" || user.IsLocked)
+                {
+                    TempData["Error"] = "This account cannot connect Google.";
+                    return RedirectToAction("Index", "Profile");
+                }
             }
 
             var properties = new AuthenticationProperties
             {
                 RedirectUri = Url.Action(nameof(GoogleCallback), "Auth")
             };
-            properties.Items["returnUrl"] = SafeReturnUrl(returnUrl) ?? "";
+            properties.Items["returnUrl"] = SafeReturnUrl(returnUrl) ?? (link ? "/Profile" : "");
+            if (linkUserId != null)
+                properties.Items["linkUserId"] = linkUserId.Value.ToString();
 
             return Challenge(properties, GoogleDefaults.AuthenticationScheme);
         }
@@ -215,20 +241,37 @@ namespace ShoppingApp.Controllers
             var fullName = principal.FindFirstValue(ClaimTypes.Name) ?? "";
             var emailVerified = principal.FindFirstValue("email_verified");
             var returnUrl = SafeReturnUrl(GetItem(result.Properties, "returnUrl"));
+            var linkUserIdRaw = GetItem(result.Properties, "linkUserId");
+            var isLink = int.TryParse(linkUserIdRaw, out var linkUserId) && linkUserId > 0;
 
             await HttpContext.SignOutAsync(ExternalScheme);
 
             if (string.IsNullOrWhiteSpace(googleId) || string.IsNullOrWhiteSpace(email))
             {
+                if (isLink)
+                {
+                    TempData["Error"] = "Google did not return the required account information.";
+                    return RedirectToAction("Index", "Profile");
+                }
+
                 TempData["AuthError"] = "Google did not return the required account information.";
                 return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
             if (!string.Equals(emailVerified, "true", StringComparison.OrdinalIgnoreCase))
             {
+                if (isLink)
+                {
+                    TempData["Error"] = "Your Google email address is not verified, so it was not connected.";
+                    return RedirectToAction("Index", "Profile");
+                }
+
                 TempData["AuthError"] = "Your Google email address is not verified, so sign-in was stopped.";
                 return RedirectToAction(nameof(Login), new { returnUrl });
             }
+
+            if (isLink)
+                return HandleGoogleLink(linkUserId, googleId, email);
 
             var outcome = _auth.LoginWithGoogle(googleId, email, fullName);
             if (outcome.Status == GoogleLoginStatus.Failed || outcome.User == null)
@@ -251,6 +294,58 @@ namespace ShoppingApp.Controllers
 
             SignInUser(outcome.User);
             return RedirectAfterLogin(returnUrl, outcome.User);
+        }
+
+        /// <summary>
+        /// Connects a Google identity to the signed-in customer's account.
+        /// The Google email must match the account email so a different
+        /// Google user cannot be attached to someone else's profile.
+        /// </summary>
+        private IActionResult HandleGoogleLink(int linkUserId, string googleId, string email)
+        {
+            if (HttpContext.Session.GetInt32("UserId") != linkUserId)
+            {
+                TempData["AuthError"] = "Your session expired. Please sign in again.";
+                return RedirectToAction(nameof(Login), new { returnUrl = "/Profile" });
+            }
+
+            var user = _auth.GetById(linkUserId);
+            if (user == null)
+            {
+                TempData["Error"] = "Account not found.";
+                return RedirectToAction("Index", "Profile");
+            }
+            if (user.Role == "admin")
+            {
+                TempData["Error"] = "Admin accounts cannot use Google sign-in.";
+                return RedirectToAction("Index", "Profile");
+            }
+            if (user.IsLocked)
+            {
+                TempData["Error"] = "Your account is locked. Please contact support.";
+                return RedirectToAction("Index", "Profile");
+            }
+            if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = $"Use the Google account for {user.Email} to connect it to this profile.";
+                return RedirectToAction("Index", "Profile");
+            }
+
+            if (!string.IsNullOrEmpty(user.GoogleId))
+            {
+                TempData[user.GoogleId == googleId ? "Success" : "Error"] =
+                    user.GoogleId == googleId
+                        ? "Google is already connected to this account."
+                        : "This account is already connected to a different Google account.";
+                return RedirectToAction("Index", "Profile");
+            }
+
+            var (ok, error) = _auth.LinkGoogle(user.Id, googleId);
+            TempData[ok ? "Success" : "Error"] = ok
+                ? "Google account connected. You can now sign in with Google."
+                : error ?? "Could not connect Google to this account.";
+
+            return RedirectToAction("Index", "Profile");
         }
 
         [HttpGet]
