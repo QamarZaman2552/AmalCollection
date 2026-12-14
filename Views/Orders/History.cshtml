@@ -1,6 +1,17 @@
 @model List<ShoppingApp.Models.Order>
 @{
     ViewData["Title"] = "My Orders";
+    var statusFilters = new (string Key, string Label)[]
+    {
+        ("pending", "Pending"),
+        ("confirmed", "Confirmed"),
+        ("shipped", "Shipped"),
+        ("delivered", "Delivered"),
+        ("cancelled", "Cancelled")
+    };
+    var statusCounts = Model
+        .GroupBy(o => (o.Status ?? string.Empty).ToLowerInvariant())
+        .ToDictionary(g => g.Key, g => g.Count());
 }
 
 <section class="section">
@@ -18,64 +29,212 @@
     }
     else
     {
-        @foreach (var order in Model)
-        {
-            <div class="order-track-card">
-
-                <!-- Header -->
-                <div class="otc-header">
-                    <div>
-                        <span class="otc-id">Order #@order.Id</span>
-                        <span class="otc-date">@order.CreatedAt.AddHours(5).ToString("dd MMM yyyy, hh:mm tt") (PKT)</span>
-                    </div>
-                    <div class="otc-actions">
-                        <span class="order-status status-@order.Status">@order.Status.ToUpper()</span>
-                        <button type="button" class="btn-glass otc-print" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
-                    </div>
-                </div>
-
-                <!-- Tracking Timeline -->
-                <partial name="_OrderTimeline" model="order" />
-
-                <!-- Items -->
-                <div class="otc-items">
-                    @foreach (var item in order.OrderItems)
-                    {
-                        <div class="otc-item">
-                            <img src="@ImageUrl.Src(item.Product?.ImagePath, 160)"
-                                 alt="@item.Product?.Name"
-                                 loading="lazy" decoding="async"
-                                 onerror="this.src='/images/placeholder.jpg'" />
-                            <div class="otc-item-info">
-                                <div class="otc-item-name">@item.Product?.Name</div>
-                                <div class="otc-item-qty">
-                                    Qty: @item.Quantity
-                                    @if (!string.IsNullOrEmpty(item.Size)) { <span> · Size: @item.Size</span> }
-                                    @if (!string.IsNullOrEmpty(item.Color)) { <span> · Color: @item.Color</span> }
-                                </div>
-                            </div>
-                            <div class="otc-item-price">PKR @((item.UnitPrice * item.Quantity).ToString("N0"))</div>
-                            <a href="/Products/Detail/@item.ProductId" class="btn-glass" style="font-size:0.8rem;padding:0.3rem 0.8rem;">Review</a>
-                        </div>
-                    }
-                </div>
-
-                <!-- Footer -->
-                <div class="otc-footer">
-                    <span>@order.DeliveryAddress</span>
-                    <span>@order.PaymentMethod</span>
-                    <span>Subtotal: PKR @order.Subtotal.ToString("N0")</span>
-                    @if (order.DiscountAmount > 0)
-                    {
-                        <span style="color:var(--green);font-weight:600;">Coupon @order.CouponCode: -PKR @order.DiscountAmount.ToString("N0")</span>
-                    }
-                    <span>@(order.DeliveryCharge == 0 ? "Delivery: Free" : $"Delivery: PKR {order.DeliveryCharge:N0}")</span>
-                    <span class="otc-total">Total: PKR @order.TotalAmount.ToString("N0")</span>
-                </div>
-
-                <partial name="_OrderStatusHistory" model="order" />
-
+        <div class="orders-toolbar" role="search" aria-label="Search and filter orders">
+            <div class="orders-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" id="orderSearch" class="orders-search-input"
+                       placeholder="Search by order #, product, coupon or city"
+                       autocomplete="off" aria-label="Search orders" aria-controls="ordersList" />
+                <button type="button" class="orders-search-clear" id="orderSearchClear"
+                        aria-label="Clear search" hidden>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
             </div>
-        }
+            <div class="orders-chips" role="group" aria-label="Filter orders by status">
+                <button type="button" class="orders-chip is-active" data-status-filter="all" aria-pressed="true">
+                    All <span class="orders-chip-count">@Model.Count</span>
+                </button>
+                @foreach (var filter in statusFilters)
+                {
+                    if (statusCounts.TryGetValue(filter.Key, out var count))
+                    {
+                        <button type="button" class="orders-chip" data-status-filter="@filter.Key" aria-pressed="false">
+                            @filter.Label <span class="orders-chip-count">@count</span>
+                        </button>
+                    }
+                }
+            </div>
+        </div>
+
+        <p class="orders-summary" id="ordersSummary" role="status" aria-live="polite">Showing all @Model.Count order@(Model.Count == 1 ? "" : "s")</p>
+
+        <div class="orders-list" id="ordersList">
+            @foreach (var order in Model)
+            {
+                var statusKey = (order.Status ?? string.Empty).ToLowerInvariant();
+                var searchText = string.Join(" ",
+                    "order " + order.Id,
+                    "#" + order.Id,
+                    order.Status,
+                    order.CouponCode,
+                    order.PaymentMethod,
+                    order.DeliveryAddress,
+                    string.Join(" ", order.OrderItems.Select(i => i.Product?.Name)),
+                    string.Join(" ", order.OrderItems.Select(i => i.Size)),
+                    string.Join(" ", order.OrderItems.Select(i => i.Color))).ToLowerInvariant();
+
+                <div class="order-track-card" data-order-id="@order.Id" data-status="@statusKey" data-search="@searchText">
+
+                    <!-- Header -->
+                    <div class="otc-header">
+                        <div>
+                            <span class="otc-id">Order #@order.Id</span>
+                            <span class="otc-date">@order.CreatedAt.AddHours(5).ToString("dd MMM yyyy, hh:mm tt") (PKT)</span>
+                        </div>
+                        <div class="otc-actions">
+                            <span class="order-status status-@statusKey">@((order.Status ?? string.Empty).ToUpper())</span>
+                            <button type="button" class="btn-glass otc-print" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+                        </div>
+                    </div>
+
+                    <!-- Tracking Timeline -->
+                    <partial name="_OrderTimeline" model="order" />
+
+                    <!-- Items -->
+                    <div class="otc-items">
+                        @foreach (var item in order.OrderItems)
+                        {
+                            <div class="otc-item">
+                                <img src="@ImageUrl.Src(item.Product?.ImagePath, 160)"
+                                     alt="@item.Product?.Name"
+                                     loading="lazy" decoding="async"
+                                     onerror="this.src='/images/placeholder.jpg'" />
+                                <div class="otc-item-info">
+                                    <div class="otc-item-name">@item.Product?.Name</div>
+                                    <div class="otc-item-qty">
+                                        Qty: @item.Quantity
+                                        @if (!string.IsNullOrEmpty(item.Size)) { <span> · Size: @item.Size</span> }
+                                        @if (!string.IsNullOrEmpty(item.Color)) { <span> · Color: @item.Color</span> }
+                                    </div>
+                                </div>
+                                <div class="otc-item-price">PKR @((item.UnitPrice * item.Quantity).ToString("N0"))</div>
+                                <a href="/Products/Detail/@item.ProductId" class="btn-glass" style="font-size:0.8rem;padding:0.3rem 0.8rem;">Review</a>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Footer -->
+                    <div class="otc-footer">
+                        <span>@order.DeliveryAddress</span>
+                        <span>@order.PaymentMethod</span>
+                        <span>Subtotal: PKR @order.Subtotal.ToString("N0")</span>
+                        @if (order.DiscountAmount > 0)
+                        {
+                            <span style="color:var(--green);font-weight:600;">Coupon @order.CouponCode: -PKR @order.DiscountAmount.ToString("N0")</span>
+                        }
+                        <span>@(order.DeliveryCharge == 0 ? "Delivery: Free" : $"Delivery: PKR {order.DeliveryCharge:N0}")</span>
+                        <span class="otc-total">Total: PKR @order.TotalAmount.ToString("N0")</span>
+                    </div>
+
+                    <partial name="_OrderStatusHistory" model="order" />
+
+                </div>
+            }
+        </div>
+
+        <div class="empty-state orders-no-results" id="ordersNoResults" hidden>
+            <div class="empty-icon"><i class="bi bi-search"></i></div>
+            <p>No orders match your search or status filter.</p>
+            <button type="button" class="btn-glass" id="ordersClearFilters">
+                <i class="bi bi-arrow-counterclockwise"></i> Clear filters
+            </button>
+        </div>
     }
 </section>
+
+@section Scripts {
+    <script>
+        (function () {
+            var list = document.getElementById('ordersList');
+            if (!list) return;
+
+            var searchInput = document.getElementById('orderSearch');
+            var clearSearchBtn = document.getElementById('orderSearchClear');
+            var summary = document.getElementById('ordersSummary');
+            var noResults = document.getElementById('ordersNoResults');
+            var clearFiltersBtn = document.getElementById('ordersClearFilters');
+            var chips = Array.prototype.slice.call(document.querySelectorAll('.orders-chip'));
+            var cards = Array.prototype.slice.call(list.querySelectorAll('.order-track-card'));
+            var activeStatus = 'all';
+            var total = cards.length;
+
+            function normalize(value) {
+                return (value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+            }
+
+            function plural(count) {
+                return count === 1 ? ' order' : ' orders';
+            }
+
+            function matches(card, tokens) {
+                if (activeStatus !== 'all' && card.dataset.status !== activeStatus) return false;
+                if (!tokens.length) return true;
+                var haystack = normalize(card.dataset.search);
+                return tokens.every(function (token) {
+                    return haystack.indexOf(token) !== -1;
+                });
+            }
+
+            function apply() {
+                var tokens = normalize(searchInput.value).split(' ').filter(Boolean);
+                var visible = 0;
+
+                cards.forEach(function (card) {
+                    var show = matches(card, tokens);
+                    card.hidden = !show;
+                    if (show) visible++;
+                });
+
+                var filtered = activeStatus !== 'all' || tokens.length > 0;
+                summary.textContent = filtered
+                    ? 'Showing ' + visible + ' of ' + total + plural(total)
+                    : 'Showing all ' + total + plural(total);
+                noResults.hidden = visible !== 0;
+                clearSearchBtn.hidden = searchInput.value.length === 0;
+
+                chips.forEach(function (chip) {
+                    var isActive = chip.dataset.statusFilter === activeStatus;
+                    chip.classList.toggle('is-active', isActive);
+                    chip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                });
+            }
+
+            function setStatus(status) {
+                activeStatus = status;
+                apply();
+            }
+
+            function reset() {
+                activeStatus = 'all';
+                searchInput.value = '';
+                apply();
+                searchInput.focus();
+            }
+
+            chips.forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    setStatus(chip.dataset.statusFilter);
+                });
+            });
+
+            searchInput.addEventListener('input', apply);
+            searchInput.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && searchInput.value) {
+                    event.preventDefault();
+                    searchInput.value = '';
+                    apply();
+                }
+            });
+
+            clearSearchBtn.addEventListener('click', function () {
+                searchInput.value = '';
+                apply();
+                searchInput.focus();
+            });
+
+            clearFiltersBtn.addEventListener('click', reset);
+
+            apply();
+        })();
+    </script>
+}

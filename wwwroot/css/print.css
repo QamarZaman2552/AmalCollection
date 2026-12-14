@@ -31,6 +31,9 @@ body {
 .chatbot-bubble,
 .chatbot-window,
 .chatbot-ping,
+.orders-toolbar,
+.orders-summary,
+.orders-no-results,
 .mc-drawer,
 .mc-backdrop,
 .mini-cart,
@@ -184,6 +187,9 @@ h3,
     break-before: page;
     page-break-before: always;
 }
+
+/* A screen-side filter must not shorten a printed order history */
+.orders-list .order-track-card { display: block !important; }
 
 /* ─── Admin tables ──────────────────────────────────────── */
 table {
