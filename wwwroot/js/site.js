@@ -81,7 +81,7 @@ if (bubble && chatWin) {
     chatWin.classList.add('open');
     chatWin.setAttribute('aria-hidden', 'false');
     bubble.style.display = 'none';
-    chatInput.focus();
+    if (window.matchMedia('(min-width: 992px)').matches) chatInput.focus();
     if (!starterShown) {
       starterShown = true;
       showChips(CHAT_STARTER_CHIPS);
