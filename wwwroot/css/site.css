@@ -1247,7 +1247,7 @@ body.light-mode .wl-share-status { color: #17804d; }
 
 /* ─── WhatsApp Float ──────────────────────────────────── */
 .wa-float {
-  position: fixed; bottom: calc(2rem + var(--pdp-bar-h, 0px)); right: 6.2rem; z-index: 1050;
+  position: fixed; bottom: calc(6.25rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 1050;
   width: 56px; height: 56px;
   background: #25d366; color: #fff;
   border-radius: 50%;
@@ -1269,8 +1269,8 @@ body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
 
 @media (max-width: 768px) {
   .wa-float {
-    bottom: calc(1.15rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
-    right: 4.65rem;
+    bottom: calc(4.75rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    right: 1.15rem;
     width: 48px; height: 48px;
   }
   .chatbot-bubble {
@@ -1283,14 +1283,14 @@ body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
-    bottom: calc(5.75rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8.5rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     height: min(72vh, 520px);
     max-height: none;
   }
 }
 
 .chatbot-window {
-  position: fixed; bottom: 6.5rem; right: 2rem; z-index: 500;
+  position: fixed; bottom: calc(10.5rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 500;
   width: 360px; height: 420px;
   background: var(--bg-2); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-lg);
@@ -1390,7 +1390,7 @@ body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
-    bottom: calc(5.75rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8.5rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     height: min(72vh, 520px);
     max-height: none;
   }
