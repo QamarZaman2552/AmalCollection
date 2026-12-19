@@ -8,6 +8,7 @@
         new { Number = 3, Label = "Confirm", Icon = "bi-check2-circle" }
     };
     var current = Math.Clamp(Model, 1, 3);
+    var isCheckoutPage = string.Equals(ViewData["BodyClass"] as string, "checkout-body", StringComparison.OrdinalIgnoreCase);
 }
 <nav class="checkout-steps" aria-label="Checkout progress">
     <ol>
@@ -28,7 +29,7 @@
                 {
                     <span class="cs-link" aria-current="@(isCurrent ? "step" : null)">
                         <span class="cs-dot" aria-hidden="true">
-                            @if (isDone)
+                            @if (isDone || (isCurrent && !isCheckoutPage))
                             {
                                 <i class="bi bi-check-lg"></i>
                             }
