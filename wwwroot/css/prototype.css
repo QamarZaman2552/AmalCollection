@@ -2994,27 +2994,27 @@ body.pd-lb-open { overflow: hidden; }
 
   /* ── Floating actions: vertical stack + safe area ── */
   .wa-float {
-    bottom: calc(4.75rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(4.55rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     right: 1.15rem;
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
     z-index: 1051;
   }
   .chatbot-bubble {
     bottom: calc(1.15rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     right: 1.15rem;
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
   }
   .chatbot-window {
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
     max-width: none;
-    bottom: calc(8.5rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8.05rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     height: min(72vh, 520px);
-    max-height: calc(100vh - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
-    max-height: calc(100dvh - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    max-height: calc(100vh - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    max-height: calc(100dvh - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
     border-radius: 14px;
   }
   .chatbot-header { padding: 0.7rem 0.85rem; }
@@ -3801,29 +3801,29 @@ textarea:focus-visible,
     bottom: calc(var(--mbn-h, 64px) + 1.15rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
   }
   .wa-float {
-    bottom: calc(var(--mbn-h, 64px) + 5.4rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mbn-h, 64px) + 4.78rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
   }
   .chatbot-window {
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
     max-width: none;
-    bottom: calc(var(--mbn-h, 64px) + 9.65rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mbn-h, 64px) + 8.53rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     height: min(64vh, 480px);
-    max-height: calc(100vh - var(--mbn-h, 64px) - 9.65rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
-    max-height: calc(100dvh - var(--mbn-h, 64px) - 9.65rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
+    max-height: calc(100vh - var(--mbn-h, 64px) - 8.53rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - var(--mbn-h, 64px) - 8.53rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
   }
 }
 
 /* Smaller floating buttons need a shorter stack inside the bottom-nav area */
 @media (max-width: 768px) {
   .wa-float {
-    bottom: calc(var(--mbn-h, 64px) + 4.75rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mbn-h, 64px) + 4.55rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
   }
   .chatbot-window {
-    bottom: calc(var(--mbn-h, 64px) + 8.5rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
-    max-height: calc(100vh - var(--mbn-h, 64px) - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
-    max-height: calc(100dvh - var(--mbn-h, 64px) - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
+    bottom: calc(var(--mbn-h, 64px) + 8.05rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100vh - var(--mbn-h, 64px) - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - var(--mbn-h, 64px) - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 0.75rem - env(safe-area-inset-top, 0px));
   }
 }
 

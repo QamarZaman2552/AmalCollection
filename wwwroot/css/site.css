@@ -1211,7 +1211,7 @@ body.light-mode .wl-share-status { color: #17804d; }
 /* ─── Chatbot Widget ──────────────────────────────────── */
 .chatbot-bubble {
   position: fixed; bottom: calc(2rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 1050;
-  width: 56px; height: 56px;
+  width: 48px; height: 48px;
   background: linear-gradient(135deg, #1c1b19 0%, #2e2820 100%);
   border: 1.5px solid rgba(212, 175, 55, 0.45);
   border-radius: 50%; cursor: pointer;
@@ -1233,7 +1233,7 @@ body.light-mode .wl-share-status { color: #17804d; }
   color: #ffffff;
 }
 .chatbot-bubble .chatbot-icon i {
-  font-size: 1.45rem;
+  font-size: 1.25rem;
   color: #ffffff;
 }
 .chatbot-ping {
@@ -1247,8 +1247,8 @@ body.light-mode .wl-share-status { color: #17804d; }
 
 /* ─── WhatsApp Float ──────────────────────────────────── */
 .wa-float {
-  position: fixed; bottom: calc(6.25rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 1050;
-  width: 56px; height: 56px;
+  position: fixed; bottom: calc(5.75rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 1050;
+  width: 48px; height: 48px;
   background: #25d366; color: #fff;
   border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -1262,6 +1262,7 @@ body.light-mode .wl-share-status { color: #17804d; }
   color: #fff;
 }
 body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
+.wa-float svg { width: 24px; height: 24px; }
 
 @media (max-width: 991.98px) {
   body.pdp-sticky-on { --pdp-bar-h: calc(66px + env(safe-area-inset-bottom, 0px)); }
@@ -1269,32 +1270,33 @@ body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
 
 @media (max-width: 768px) {
   .wa-float {
-    bottom: calc(4.75rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(4.55rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     right: 1.15rem;
-    width: 48px; height: 48px;
+    width: 44px; height: 44px;
   }
+  .wa-float svg { width: 22px; height: 22px; }
   .chatbot-bubble {
     bottom: calc(1.15rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     right: 1.15rem;
-    width: 48px; height: 48px;
+    width: 44px; height: 44px;
   }
-  .chatbot-bubble .chatbot-icon i { font-size: 1.25rem; }
+  .chatbot-bubble .chatbot-icon i { font-size: 1.1rem; }
   .chatbot-window {
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
-    bottom: calc(8.5rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8.05rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     height: min(72vh, 520px);
-    max-height: calc(100vh - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
-    max-height: calc(100dvh - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    max-height: calc(100vh - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    max-height: calc(100dvh - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
   }
 }
 
 .chatbot-window {
-  position: fixed; bottom: calc(10.5rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 1055;
+  position: fixed; bottom: calc(9.5rem + var(--pdp-bar-h, 0px)); right: 2rem; z-index: 1055;
   width: 360px; height: 420px;
-  max-height: calc(100vh - 10.5rem - var(--pdp-bar-h, 0px) - 1rem);
-  max-height: calc(100dvh - 10.5rem - var(--pdp-bar-h, 0px) - 1rem);
+  max-height: calc(100vh - 9.5rem - var(--pdp-bar-h, 0px) - 1rem);
+  max-height: calc(100dvh - 9.5rem - var(--pdp-bar-h, 0px) - 1rem);
   background: var(--bg-2); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-lg);
   display: none; flex-direction: column; overflow: hidden;
@@ -1307,7 +1309,7 @@ body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
   padding: 1rem; border-bottom: 1px solid var(--border);
   background: var(--bg-3);
 }
-.chatbot-avatar { font-size: 1.8rem; }
+.chatbot-avatar { font-size: 1.5rem; }
 .chatbot-name { font-weight: 700; font-size: 0.95rem; }
 .chatbot-status { font-size: 0.75rem; color: var(--green); }
 .chatbot-close { margin-left: auto; background: none; border: none; color: var(--text-2); cursor: pointer; font-size: 1rem; padding: 0.2rem 0.4rem; border-radius: 4px; transition: background var(--transition); }
@@ -1393,10 +1395,10 @@ body.light-mode .wa-float { box-shadow: 0 6px 20px rgba(37, 211, 102, 0.4); }
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
-    bottom: calc(8.5rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8.05rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
     height: min(72vh, 520px);
-    max-height: calc(100vh - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
-    max-height: calc(100dvh - 8.5rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    max-height: calc(100vh - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    max-height: calc(100dvh - 8.05rem - var(--pdp-bar-h, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
   }
   .chatbot-bubble {
     bottom: calc(1.15rem + var(--pdp-bar-h, 0px) + env(safe-area-inset-bottom, 0px));
