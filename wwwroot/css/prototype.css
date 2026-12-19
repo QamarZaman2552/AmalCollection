@@ -28,6 +28,11 @@ img, video { max-width: 100%; height: auto; }
 
 /* MVC layout compatibility: keep site section/wrapper from clashing */
 .main-content { min-height: 60vh; }
+#products { scroll-margin-top: calc(var(--nav-h) + 12px); }
+@media (max-width: 1199.98px) {
+  /* Below xl the sticky navbar also holds the mobile search row. */
+  #products { scroll-margin-top: calc(var(--nav-h) + 100px); }
+}
 body.checkout-body .announce,
 body.checkout-body .ac-nav,
 body.checkout-body .footer { display: none; }
