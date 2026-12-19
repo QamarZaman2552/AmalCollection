@@ -13,8 +13,6 @@
             <div class="alert alert-error"><i class="bi bi-exclamation-circle me-1"></i> @ViewBag.Error</div>
         }
 
-        <partial name="_GoogleButton" />
-
         <form data-noajax data-submit-guard data-guard-label="Creating account…" method="post" action="/Auth/Register" class="auth-form" autocomplete="off">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
@@ -62,6 +60,9 @@
         <div class="spam-note" style="margin-top:1.25rem;padding:0.85rem 1rem;background:var(--bg-3);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.8rem;color:var(--text-3);line-height:1.5;">
             <i class="bi bi-envelope-check me-1"></i> A <strong>welcome email</strong> will be sent to your inbox after registration. Please check your <strong>Spam / Junk</strong> folder and the <strong>Promotions</strong> tab if you don't see it — emails from Amal Collection may sometimes land there. Mark it as <strong>"Not Spam"</strong> so future emails go to your inbox.
         </div>
+
+        <div class="auth-divider"><span>or continue with Google</span></div>
+        <partial name="_GoogleButton" />
 
         <p class="auth-switch">Already have an account? <a href="/Auth/Login?returnUrl=@System.Net.WebUtility.UrlEncode(ViewBag.ReturnUrl as string)">Sign in</a></p>
     </div>

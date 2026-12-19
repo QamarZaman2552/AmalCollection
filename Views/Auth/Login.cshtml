@@ -13,8 +13,6 @@
             <div class="alert alert-error"><i class="bi bi-exclamation-circle me-1"></i> @ViewBag.Error</div>
         }
 
-        <partial name="_GoogleButton" />
-
         <form data-noajax data-submit-guard data-guard-label="Signing in…" method="post" action="/Auth/Login" class="auth-form" autocomplete="off">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
@@ -36,6 +34,9 @@
             </div>
             <button type="submit" class="btn btn-gold w-100 py-2">Sign In <i class="bi bi-arrow-right ms-1"></i></button>
         </form>
+
+        <div class="auth-divider"><span>or continue with Google</span></div>
+        <partial name="_GoogleButton" />
 
         <p class="auth-switch">Don't have an account? <a href="/Auth/Register?returnUrl=@System.Net.WebUtility.UrlEncode(ViewBag.ReturnUrl as string)">Register here</a></p>
     </div>
