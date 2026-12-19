@@ -106,9 +106,12 @@ if (bubble && chatWin) {
   chatClose.addEventListener('click', closeChat);
 
   document.addEventListener('click', (e) => {
-    if (chatWin.classList.contains('open') && !chatWin.contains(e.target) && !bubble.contains(e.target)) {
-      closeChat();
-    }
+    if (!chatWin.classList.contains('open')) return;
+    // An in-chat button (e.g. a quick-reply chip) may remove itself while handling
+    // the click; by the time the event bubbles here its target is detached, which
+    // must not be mistaken for a click outside the window.
+    if (e.target instanceof Node && (!e.target.isConnected || chatWin.contains(e.target) || bubble.contains(e.target))) return;
+    closeChat();
   });
 
   document.addEventListener('keydown', (e) => {
