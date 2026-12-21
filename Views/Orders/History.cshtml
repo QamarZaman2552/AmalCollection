@@ -83,6 +83,15 @@
                         </div>
                         <div class="otc-actions">
                             <span class="order-status status-@statusKey">@((order.Status ?? string.Empty).ToUpper())</span>
+                            @if (order.OrderItems.Any(i => i.Product != null && i.Product.Stock > 0))
+                            {
+                                <form method="post" action="/Orders/Reorder/@order.Id" class="otc-reorder-form">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-gold otc-reorder" aria-label="Buy items from order #@order.Id again">
+                                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Buy Again
+                                    </button>
+                                </form>
+                            }
                             <button type="button" class="btn-glass otc-print" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
                         </div>
                     </div>

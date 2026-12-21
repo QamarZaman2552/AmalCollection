@@ -569,6 +569,110 @@ namespace ShoppingApp.Controllers
             return View(orders);
         }
 
+        // ─── Buy Again (re-add items from a past order) ───────────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult Reorder(int id)
+        {
+            if (UserId == null) return RedirectToAction("Login", "Auth");
+            if (HttpContext.Session.GetString("UserRole") == "admin")
+            {
+                TempData["Error"] = "Admins cannot purchase products.";
+                return RedirectToAction("History");
+            }
+
+            var order = _db.Orders
+                .AsNoTracking()
+                .Include(o => o.OrderItems)
+                .ThenInclude(oi => oi.Product)
+                .FirstOrDefault(o => o.Id == id && o.UserId == UserId);
+            if (order == null) return NotFound();
+
+            static bool HasOption(string? raw, string value) =>
+                (raw ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Any(o => string.Equals(o, value, StringComparison.OrdinalIgnoreCase));
+
+            var cartItems = _db.CartItems.Where(c => c.UserId == UserId).ToList();
+            var addedItems = 0;
+            var skippedItems = 0;
+            var adjustedItems = 0;
+
+            foreach (var item in order.OrderItems)
+            {
+                var product = item.Product;
+                if (product == null || product.Stock <= 0)
+                {
+                    skippedItems++;
+                    continue;
+                }
+
+                var size = (item.Size ?? "").Trim();
+                var color = (item.Color ?? "").Trim();
+
+                // The old choice must still be offered (a variant may have been removed).
+                if (!string.IsNullOrWhiteSpace(product.Sizes)
+                    && (size.Length == 0 || !HasOption(product.Sizes, size)))
+                {
+                    skippedItems++;
+                    continue;
+                }
+                if (!string.IsNullOrWhiteSpace(product.Colors)
+                    && (color.Length == 0 || !HasOption(product.Colors, color)))
+                {
+                    skippedItems++;
+                    continue;
+                }
+
+                var existing = cartItems.FirstOrDefault(c =>
+                    c.ProductId == product.Id && c.Size == size && c.Color == color);
+                var room = product.Stock - (existing?.Quantity ?? 0);
+                if (room <= 0)
+                {
+                    skippedItems++;
+                    continue;
+                }
+
+                var wanted = item.Quantity > 0 ? item.Quantity : 1;
+                var addQty = Math.Min(wanted, room);
+                if (addQty < wanted) adjustedItems++;
+
+                if (existing != null)
+                {
+                    existing.Quantity += addQty;
+                }
+                else
+                {
+                    var newItem = new CartItem
+                    {
+                        UserId = UserId.Value,
+                        ProductId = product.Id,
+                        Quantity = addQty,
+                        Size = size,
+                        Color = color
+                    };
+                    _db.CartItems.Add(newItem);
+                    cartItems.Add(newItem);
+                }
+                addedItems++;
+            }
+
+            if (addedItems == 0)
+            {
+                TempData["Error"] = "None of the items from this order are currently available.";
+                return RedirectToAction("History");
+            }
+
+            _db.SaveChanges();
+
+            var message = $"{addedItems} item{(addedItems == 1 ? "" : "s")} from order #{order.Id} added to your cart.";
+            if (adjustedItems > 0)
+                message += " Some quantities were adjusted to the available stock.";
+            if (skippedItems > 0)
+                message += $" {skippedItems} item{(skippedItems == 1 ? " was" : "s were")} unavailable.";
+            TempData["Success"] = message;
+            return RedirectToAction("Index", "Cart");
+        }
+
         private void SaveAddress(
             int userId,
             string firstName,
