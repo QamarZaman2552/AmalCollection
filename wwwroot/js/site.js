@@ -923,6 +923,18 @@ pageInit(initFilterDrawer);
     const form = e.target;
     if (!form || !form.classList || !form.classList.contains('add-cart-form')) return;
     if (e.defaultPrevented) return;
+
+    // "Buy Now" posts to its own formaction and needs a real navigation to
+    // checkout, so bypass the AJAX add handler and the ajax-nav interceptor.
+    const submitter = e.submitter;
+    const formAction = submitter && submitter.getAttribute('formaction');
+    if (formAction) {
+      e.preventDefault();
+      form.action = formAction;
+      form.submit();
+      return;
+    }
+
     e.preventDefault();
     if (form.dataset.busy === '1') return;
     form.dataset.busy = '1';

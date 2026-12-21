@@ -209,6 +209,29 @@ namespace ShoppingApp.Controllers
             return RedirectToAction("Index");
         }
 
+        // ─── Buy Now (add to cart and go straight to checkout) ───
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult BuyNow(int productId, int quantity = 1, string? size = null, string? color = null)
+        {
+            if (quantity <= 0)
+            {
+                TempData["Error"] = "Quantity must be at least 1.";
+                return RedirectToAction("Detail", "Products", new { id = productId });
+            }
+
+            var result = TryAddToCart(productId, quantity, size, color);
+            if (result.ProductMissing) return NotFound();
+
+            if (!result.Ok)
+            {
+                TempData["Error"] = result.Message;
+                return RedirectToAction("Detail", "Products", new { id = productId });
+            }
+
+            return RedirectToAction("Checkout", "Orders");
+        }
+
         // ─── Add to Cart (AJAX) ──────────────────────────────────
         // JSON response lets the page stay put: { ok, message, cartCount }.
         [HttpPost]
