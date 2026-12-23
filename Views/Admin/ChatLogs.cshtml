@@ -30,8 +30,8 @@ else
                     <tr>
                         <td>@log.Id</td>
                         <td>@(log.UserId?.ToString() ?? "Guest")</td>
-                        <td>@log.Query</td>
-                        <td class="log-response">@log.Response</td>
+                        <td title="@log.Query">@log.Query</td>
+                        <td class="log-response" title="@log.Response">@log.Response</td>
                         <td>@log.Timestamp.AddHours(5).ToString("dd/MM/yyyy HH:mm")</td>
                     </tr>
                 }

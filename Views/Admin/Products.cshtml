@@ -66,7 +66,7 @@
                 <tr>
                     <td><img src="@(p.ImagePath ?? "/images/placeholder.jpg")" alt="@p.Name" class="admin-thumb" onerror="this.src='/images/placeholder.jpg'" /></td>
                     <td><strong>@p.Name</strong></td>
-                    <td>@p.Category</td>
+                    <td>@(string.IsNullOrWhiteSpace(p.Category) ? "—" : p.Category)</td>
                     <td>@p.Brand</td>
                     <td>@p.Price.ToString("N0")</td>
                     <td>@p.Discount%</td>

@@ -245,14 +245,28 @@
 
         var url = actionUrl.href;
         var body = null;
+        var formData = new FormData(form);
+        // Named submit buttons (e.g. imageId on product-image delete) only get sent
+        // when the submitter is included; FormData(form) alone drops them.
+        if (submitter && submitter.hasAttribute('name')) {
+            formData.append(submitter.name, submitter.value || '');
+        }
         if (m === 'post') {
-            body = new FormData(form);
+            body = formData;
         } else {
-            var qs = new URLSearchParams(new FormData(form)).toString();
+            var qs = new URLSearchParams(formData).toString();
             url = actionUrl.origin + actionUrl.pathname + (qs ? '?' + qs : '') + actionUrl.hash;
         }
 
         navigate(m.toUpperCase(), url, body, m === 'get', function () {
+            // Native fallback must keep the submitter's formaction and name/value too.
+            if (submitter && typeof form.requestSubmit === 'function') {
+                var hadNoAjax = form.hasAttribute('data-noajax');
+                form.setAttribute('data-noajax', '');
+                try { form.requestSubmit(submitter); } catch (err) { location.href = actionUrl.href; }
+                if (!hadNoAjax) form.removeAttribute('data-noajax');
+                return;
+            }
             try { form.submit(); } catch (err) { location.href = actionUrl.href; }
         });
     });

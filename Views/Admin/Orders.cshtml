@@ -144,9 +144,9 @@ else
                                         <tr>
                                             <td>
                                                 <div style="display:flex; align-items:center; gap:6px;">
-                                                    <img src="@(item.Product?.ImagePath ?? "/images/placeholder.jpg")" alt="@(item.Product?.Name ?? "Product")" onerror="this.src='/images/placeholder.jpg'" style="width:24px; height:24px; object-fit:cover; border-radius:4px;" />
+                                                    <img src="@(item.Product?.ImagePath ?? "/images/placeholder.jpg")" alt="@(item.Product?.Name ?? "Deleted product")" onerror="this.src='/images/placeholder.jpg'" style="width:24px; height:24px; object-fit:cover; border-radius:4px;" />
                                                     <div>
-                                                        <div style="font-size:0.85rem;">@item.Product?.Name</div>
+                                                        <div style="font-size:0.85rem;">@(item.Product?.Name ?? "Deleted product")</div>
                                                         @if (variant.Length > 0)
                                                         {
                                                             <div class="cell-sub" style="font-size:0.72rem;">@variant</div>

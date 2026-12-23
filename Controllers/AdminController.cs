@@ -586,23 +586,38 @@ namespace ShoppingApp.Controllers
         {
             if (!IsAdmin) return RedirectToAction("Login", "Auth");
 
-            var allOrders = _db.Orders.ToList();
+            var allOrders = _db.Orders.AsNoTracking().ToList();
+            // Cancelled orders stay in order counts but must not inflate revenue.
+            var revenueOrders = allOrders
+                .Where(o => !string.Equals(o.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            // Buckets follow Pakistan time like the rest of the admin panel.
+            var nowPkt = DateTime.UtcNow.AddHours(5);
 
             // ── Monthly (last 12 months) ──────────────────────────
-            var now = DateTime.UtcNow;
             var monthlyLabels  = new List<string>();
             var monthlySales   = new List<decimal>();
             var monthlyOrders  = new List<int>();
 
+            var currentMonth = new DateTime(nowPkt.Year, nowPkt.Month, 1);
             for (int i = 11; i >= 0; i--)
             {
-                var date  = now.AddMonths(-i);
-                var label = date.ToString("MMM yyyy");
-                var sales = allOrders
-                    .Where(o => o.CreatedAt.Year == date.Year && o.CreatedAt.Month == date.Month)
+                var month = currentMonth.AddMonths(-i);
+                var label = month.ToString("MMM yyyy", CultureInfo.InvariantCulture);
+                var sales = revenueOrders
+                    .Where(o =>
+                    {
+                        var pkt = o.CreatedAt.AddHours(5);
+                        return pkt.Year == month.Year && pkt.Month == month.Month;
+                    })
                     .Sum(o => o.TotalAmount);
                 var count = allOrders
-                    .Count(o => o.CreatedAt.Year == date.Year && o.CreatedAt.Month == date.Month);
+                    .Count(o =>
+                    {
+                        var pkt = o.CreatedAt.AddHours(5);
+                        return pkt.Year == month.Year && pkt.Month == month.Month;
+                    });
 
                 monthlyLabels.Add(label);
                 monthlySales.Add(sales);
@@ -616,15 +631,23 @@ namespace ShoppingApp.Controllers
 
             for (int w = 7; w >= 0; w--)
             {
-                var weekStart = now.AddDays(-(w * 7) - (int)now.DayOfWeek).Date;
+                var weekStart = nowPkt.Date.AddDays(-(w * 7) - (int)nowPkt.DayOfWeek);
                 var weekEnd   = weekStart.AddDays(7);
-                var label     = $"Week of {weekStart:dd MMM}";
+                var label     = $"Week of {weekStart.ToString("dd MMM", CultureInfo.InvariantCulture)}";
 
-                var sales = allOrders
-                    .Where(o => o.CreatedAt >= weekStart && o.CreatedAt < weekEnd)
+                var sales = revenueOrders
+                    .Where(o =>
+                    {
+                        var pkt = o.CreatedAt.AddHours(5);
+                        return pkt >= weekStart && pkt < weekEnd;
+                    })
                     .Sum(o => o.TotalAmount);
                 var count = allOrders
-                    .Count(o => o.CreatedAt >= weekStart && o.CreatedAt < weekEnd);
+                    .Count(o =>
+                    {
+                        var pkt = o.CreatedAt.AddHours(5);
+                        return pkt >= weekStart && pkt < weekEnd;
+                    });
 
                 weeklyLabels.Add(label);
                 weeklySales.Add(sales);
@@ -632,10 +655,10 @@ namespace ShoppingApp.Controllers
             }
 
             // ── Summary Stats ─────────────────────────────────────
-            ViewBag.TotalRevenue    = allOrders.Sum(o => o.TotalAmount);
+            ViewBag.TotalRevenue    = revenueOrders.Sum(o => o.TotalAmount);
             ViewBag.TotalOrders     = allOrders.Count;
-            ViewBag.PendingOrders   = allOrders.Count(o => o.Status == "pending");
-            ViewBag.DeliveredOrders = allOrders.Count(o => o.Status == "delivered");
+            ViewBag.PendingOrders   = allOrders.Count(o => string.Equals(o.Status, "pending", StringComparison.OrdinalIgnoreCase));
+            ViewBag.DeliveredOrders = allOrders.Count(o => string.Equals(o.Status, "delivered", StringComparison.OrdinalIgnoreCase));
 
             ViewBag.MonthlyLabels  = monthlyLabels;
             ViewBag.MonthlySales   = monthlySales;
@@ -756,6 +779,11 @@ namespace ShoppingApp.Controllers
             {
                 slide.IsActive = !slide.IsActive;
                 _db.SaveChanges();
+                TempData["Success"] = $"Slide #{slide.Id} is now {(slide.IsActive ? "active" : "inactive")}.";
+            }
+            else
+            {
+                TempData["Error"] = "That slide no longer exists.";
             }
             return RedirectToAction("HeroSlides");
         }
@@ -876,6 +904,11 @@ namespace ShoppingApp.Controllers
             {
                 card.IsActive = !card.IsActive;
                 _db.SaveChanges();
+                TempData["Success"] = $"Promo card #{card.Id} is now {(card.IsActive ? "active" : "inactive")}.";
+            }
+            else
+            {
+                TempData["Error"] = "That promo card no longer exists.";
             }
             return RedirectToAction("PromoCards");
         }
@@ -888,14 +921,30 @@ namespace ShoppingApp.Controllers
             if (!IsAdmin) return RedirectToAction("Login", "Auth");
             var ordered = _db.PromotionalCards.OrderBy(c => c.SortOrder).ThenBy(c => c.Id).ToList();
             var idx = ordered.FindIndex(c => c.Id == id);
-            if (idx < 0) return RedirectToAction("PromoCards");
+            if (idx < 0)
+            {
+                TempData["Error"] = "That promo card no longer exists.";
+                return RedirectToAction("PromoCards");
+            }
 
-            int swapIdx = dir == "up" ? idx - 1 : idx + 1;
-            if (swapIdx < 0 || swapIdx >= ordered.Count) return RedirectToAction("PromoCards");
+            int step = dir == "up" ? -1 : dir == "down" ? 1 : 0;
+            if (step == 0) return RedirectToAction("PromoCards");
+            int swapIdx = idx + step;
+            if (swapIdx < 0)
+            {
+                TempData["Success"] = "Promo card is already at the top.";
+                return RedirectToAction("PromoCards");
+            }
+            if (swapIdx >= ordered.Count)
+            {
+                TempData["Success"] = "Promo card is already at the bottom.";
+                return RedirectToAction("PromoCards");
+            }
 
             for (int i = 0; i < ordered.Count; i++) ordered[i].SortOrder = i;
             (ordered[idx].SortOrder, ordered[swapIdx].SortOrder) = (ordered[swapIdx].SortOrder, ordered[idx].SortOrder);
             _db.SaveChanges();
+            TempData["Success"] = $"Promo card moved {dir}.";
             return RedirectToAction("PromoCards");
         }
 

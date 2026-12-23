@@ -2389,6 +2389,7 @@ body.light-mode .mobile-search-icon { color: var(--text-2); }
 .asc-icon  { font-size: 2rem; margin-bottom: 0.5rem; }
 .asc-num   { font-size: 1.6rem; font-weight: 800; color: var(--text); margin-bottom: 0.2rem; }
 .asc-label { font-size: 0.82rem; color: var(--text-3); font-weight: 500; }
+.asc-sub   { font-size: 0.72rem; color: var(--text-3); margin-top: 0.25rem; }
 
 .analytics-chart-card {
   background: var(--bg-2);
