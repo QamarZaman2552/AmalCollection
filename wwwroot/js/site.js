@@ -781,6 +781,38 @@ pageInit(initFilterDrawer);
   backdrop.addEventListener('click', closeDrawer);
   const cont = document.getElementById('mcContinue');
   if (cont) cont.addEventListener('click', closeDrawer);
+
+  const clearBtn = document.getElementById('mcClear');
+  if (clearBtn) clearBtn.addEventListener('click', async function () {
+    if (!window.confirm('Remove all items from your cart?')) return;
+    clearBtn.disabled = true;
+    try {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      const body = new URLSearchParams();
+      body.set('__RequestVerificationToken', meta ? meta.getAttribute('content') : '');
+      const res = await fetch('/Cart/ClearJson', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: body.toString()
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.message || 'Could not clear cart.');
+      if (typeof updateCartBadge === 'function') updateCartBadge();
+      loadCart();
+    } catch (e) {
+      // Fall back to the full cart page so the shopper can still manage items.
+      window.location.href = '/Cart';
+    } finally {
+      clearBtn.disabled = false;
+    }
+  });
+
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
   drawer.addEventListener('click', e => { if (e.target.closest('a')) closeDrawer(); });
 

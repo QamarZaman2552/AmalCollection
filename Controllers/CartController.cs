@@ -321,6 +321,46 @@ namespace ShoppingApp.Controllers
             return RedirectToAction("Index");
         }
 
+        // ─── Clear Cart ──────────────────────────────────────────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult Clear()
+        {
+            if (IsAdmin) return RedirectToAction("Index", "Home");
+
+            ClearCartItems();
+            TempData["Success"] = "Your cart has been cleared.";
+            return RedirectToAction("Index");
+        }
+
+        // ─── Clear Cart (AJAX for the mini cart drawer) ──────────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult ClearJson()
+        {
+            if (IsAdmin)
+                return Json(new { ok = false, message = "Admins cannot purchase products.", cartCount = 0 });
+
+            ClearCartItems();
+            return Json(new { ok = true, cartCount = 0 });
+        }
+
+        private void ClearCartItems()
+        {
+            if (UserId == null)
+            {
+                _guestCart.Clear(HttpContext.Session);
+                return;
+            }
+
+            var items = _db.CartItems.Where(c => c.UserId == UserId).ToList();
+            if (items.Count > 0)
+            {
+                _db.CartItems.RemoveRange(items);
+                _db.SaveChanges();
+            }
+        }
+
         // ─── Cart Count (for header badge) ───────────────────────
         public IActionResult Count() => Json(CartCount());
 

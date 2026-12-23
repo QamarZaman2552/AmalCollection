@@ -22,7 +22,16 @@
                 <div class="section-kicker">Your Bag</div>
                 <h1 class="section-title">Shopping Cart</h1>
             </div>
-            <a href="/" class="link-more">Continue Shopping <i class="bi bi-arrow-right"></i></a>
+            <div class="d-flex align-items-center flex-wrap gap-3">
+                @if (Model.Any())
+                {
+                    <form method="post" action="/Cart/Clear" class="cart-clear-form" onsubmit="return confirm('Remove all items from your cart?');">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="cart-clear-btn"><i class="bi bi-trash3" aria-hidden="true"></i> Clear cart</button>
+                    </form>
+                }
+                <a href="/" class="link-more">Continue Shopping <i class="bi bi-arrow-right"></i></a>
+            </div>
         </div>
 
         @if (TempData["Success"] != null)
