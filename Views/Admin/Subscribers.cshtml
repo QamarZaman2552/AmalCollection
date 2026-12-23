@@ -20,7 +20,7 @@
         {
             <a href="/Admin/ExportSubscribers" class="btn-glass" data-noajax><i class="bi bi-download"></i> Export CSV</a>
         }
-        <a href="/Admin/Products" class="btn-glass"><i class="bi bi-speedometer2"></i> Dashboard</a>
+        <a href="/Admin/Products" class="btn-glass"><i class="bi bi-box"></i> Products</a>
     </div>
 </div>
 
@@ -62,7 +62,7 @@ else
                         <td class="cell-sub">@subscriber.CreatedAt.AddHours(5).ToString("dd MMM yyyy, HH:mm") PKT</td>
                         <td class="admin-actions">
                             <form method="post" action="/Admin/DeleteSubscriber/@subscriber.Id" style="display:inline" data-submit-guard data-guard-quiet
-                                  onsubmit="return confirm('Remove this subscriber from the list?')">
+                                  data-confirm="Remove this subscriber from the list?">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-remove" title="Remove" aria-label="Remove @subscriber.Email"><i class="bi bi-trash3"></i></button>
                             </form>

@@ -7,25 +7,35 @@
 
 <div class="admin-header">
     <h1 class="section-title"><i class="bi bi-journal-text"></i> Chatbot Logs</h1>
-    <a href="/Admin/Products" class="btn-glass">← Back</a>
+    <a href="/Admin/Products" class="btn-glass"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Products</a>
 </div>
-<div class="admin-table-wrap">
-    <table class="admin-table">
-        <caption class="visually-hidden">Chatbot conversations</caption>
-        <thead>
-            <tr><th scope="col">ID</th><th scope="col">User ID</th><th scope="col">Query</th><th scope="col">Response</th><th scope="col">Timestamp</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var log in Model)
-            {
-                <tr>
-                    <td>@log.Id</td>
-                    <td>@(log.UserId?.ToString() ?? "Guest")</td>
-                    <td>@log.Query</td>
-                    <td class="log-response">@log.Response</td>
-                    <td>@log.Timestamp.ToString("dd/MM/yyyy HH:mm")</td>
-                </tr>
-            }
-        </tbody>
-    </table>
-</div>
+@if (!Model.Any())
+{
+    <div class="empty-state">
+        <div class="empty-icon"><i class="bi bi-chat-left"></i></div>
+        <p>No chatbot conversations yet. Customer questions asked in the chat widget will appear here.</p>
+    </div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <caption class="visually-hidden">Chatbot conversations</caption>
+            <thead>
+                <tr><th scope="col">ID</th><th scope="col">User ID</th><th scope="col">Query</th><th scope="col">Response</th><th scope="col">Timestamp (PKT)</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var log in Model)
+                {
+                    <tr>
+                        <td>@log.Id</td>
+                        <td>@(log.UserId?.ToString() ?? "Guest")</td>
+                        <td>@log.Query</td>
+                        <td class="log-response">@log.Response</td>
+                        <td>@log.Timestamp.AddHours(5).ToString("dd/MM/yyyy HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

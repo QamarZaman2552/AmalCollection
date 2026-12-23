@@ -222,12 +222,20 @@ namespace ShoppingApp.Controllers
         {
             if (!IsAdmin) return RedirectToAction("Login", "Auth");
             var product = _db.Products.Include(p => p.Images).FirstOrDefault(p => p.Id == id);
-            if (product != null)
+            if (product == null)
             {
-                _db.ProductImages.RemoveRange(product.Images);
-                _db.Products.Remove(product);
-                _db.SaveChanges();
+                TempData["Error"] = "That product no longer exists.";
+                return RedirectToAction("Products");
             }
+            // OrderItems cascade with the product, which would erase items from past orders.
+            if (_db.OrderItems.Any(oi => oi.ProductId == id))
+            {
+                TempData["Error"] = $"\"{product.Name}\" is part of existing orders and cannot be deleted. Set its stock to 0 to stop selling it.";
+                return RedirectToAction("Products");
+            }
+            _db.ProductImages.RemoveRange(product.Images);
+            _db.Products.Remove(product);
+            _db.SaveChanges();
             TempData["Success"] = "Product deleted.";
             return RedirectToAction("Products");
         }
@@ -280,9 +288,14 @@ namespace ShoppingApp.Controllers
                 TempData["Error"] = "Name required.";
                 return RedirectToAction("Categories");
             }
+            if (_db.Categories.Any(c => c.Id != id && c.Name.ToLower() == newName.ToLower()))
+            {
+                TempData["Error"] = "A category with that name already exists.";
+                return RedirectToAction("Categories");
+            }
 
-            // If renaming, update products that used old name
-            if (!string.Equals(cat.Name, newName, StringComparison.OrdinalIgnoreCase))
+            // If renaming (including case-only changes), update products that used old name
+            if (!string.Equals(cat.Name, newName, StringComparison.Ordinal))
             {
                 var old = cat.Name;
                 var products = _db.Products.Where(p => p.Category == old).ToList();
@@ -522,41 +535,46 @@ namespace ShoppingApp.Controllers
                 .ThenInclude(oi => oi.Product)
                 .FirstOrDefault(o => o.Id == id);
 
-            if (order != null)
+            if (order == null)
             {
-                var changed = !string.Equals(order.Status, status, StringComparison.OrdinalIgnoreCase);
-                order.Status = status;
-                if (changed)
-                {
-                    _db.OrderStatusEvents.Add(new OrderStatusEvent
-                    {
-                        OrderId = order.Id,
-                        Status = status,
-                        CreatedAt = DateTime.UtcNow
-                    });
-                }
-                await _db.SaveChangesAsync();
-                TempData["Success"] = $"Order #{id} status updated to {status}.";
+                TempData["Error"] = $"Order #{id} was not found.";
+                return RedirectToAction("Orders");
+            }
 
-                if (status != "pending")
-                {
-                    var toEmail = !string.IsNullOrWhiteSpace(order.GuestEmail) ? order.GuestEmail : order.User?.Email;
-                    var customerName = !string.IsNullOrWhiteSpace(order.GuestName) ? order.GuestName : order.User?.FullName ?? "Customer";
+            if (string.Equals(order.Status, status, StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Success"] = $"Order #{id} is already {status}.";
+                return RedirectToAction("Orders");
+            }
 
-                    if (!string.IsNullOrWhiteSpace(toEmail))
+            order.Status = status;
+            _db.OrderStatusEvents.Add(new OrderStatusEvent
+            {
+                OrderId = order.Id,
+                Status = status,
+                CreatedAt = DateTime.UtcNow
+            });
+            await _db.SaveChangesAsync();
+            TempData["Success"] = $"Order #{id} status updated to {status}.";
+
+            if (status != "pending")
+            {
+                var toEmail = !string.IsNullOrWhiteSpace(order.GuestEmail) ? order.GuestEmail : order.User?.Email;
+                var customerName = !string.IsNullOrWhiteSpace(order.GuestName) ? order.GuestName : order.User?.FullName ?? "Customer";
+
+                if (!string.IsNullOrWhiteSpace(toEmail))
+                {
+                    var statusWord = char.ToUpperInvariant(status[0]) + status[1..];
+                    try
                     {
-                        var statusWord = char.ToUpperInvariant(status[0]) + status[1..];
-                        try
-                        {
-                            await _emailSender.SendAsync(
-                                toEmail.Trim(),
-                                $"Amal Collection Order #{order.Id} — {statusWord}",
-                                EmailTemplates.OrderStatusUpdate(customerName, order, Logo, SiteUrl));
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogWarning(ex, "Order status email ({Status}) failed for order #{OrderId}", status, order.Id);
-                        }
+                        await _emailSender.SendAsync(
+                            toEmail.Trim(),
+                            $"Amal Collection Order #{order.Id} — {statusWord}",
+                            EmailTemplates.OrderStatusUpdate(customerName, order, Logo, SiteUrl));
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Order status email ({Status}) failed for order #{OrderId}", status, order.Id);
                     }
                 }
             }

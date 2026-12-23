@@ -4,6 +4,7 @@
     ViewData["Title"] = "Edit Product";
     ViewData["SidebarActive"] = "products";
     var categories = ViewBag.Categories as List<ShoppingApp.Models.Category> ?? new List<ShoppingApp.Models.Category>();
+    var activeCategories = categories.Where(x => x.IsActive).ToList();
     var images = Model.Images?.OrderBy(i => i.SortOrder).ToList() ?? new List<ShoppingApp.Models.ProductImage>();
     var allSizes = new[] { "XS", "S", "M", "L", "XL", "XXL", "Unstitched" };
     var selectedSizes = (Model.Sizes ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -25,7 +26,7 @@
                 <label for="prodCategory">Category</label>
                 <select id="prodCategory" name="Category">
                     <option value="">Select category</option>
-                    @foreach (var c in categories.Where(x => x.IsActive))
+                    @foreach (var c in activeCategories)
                     {
                         if (c.Name == Model.Category)
                         {
@@ -36,9 +37,10 @@
                             <option value="@c.Name">@c.Name</option>
                         }
                     }
-                    @if (!string.IsNullOrEmpty(Model.Category) && !categories.Any(c => c.Name == Model.Category))
+                    @if (!string.IsNullOrEmpty(Model.Category) && !activeCategories.Any(c => c.Name == Model.Category))
                     {
-                        <option value="@Model.Category" selected>@Model.Category</option>
+                        var inactive = categories.Any(c => c.Name == Model.Category);
+                        <option value="@Model.Category" selected>@Model.Category@(inactive ? " (inactive)" : "")</option>
                     }
                 </select>
                 <div style="margin-top:0.4rem;">

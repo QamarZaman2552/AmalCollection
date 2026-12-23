@@ -167,7 +167,7 @@ else
                                 </button>
                             </form>
                             <form method="post" action="/Admin/DeleteCoupon/@coupon.Id" data-submit-guard data-guard-quiet
-                                  onsubmit="return confirm('Delete coupon @coupon.Code? Orders that already used it keep their discount.');">
+                                  data-confirm="@($"Delete coupon {coupon.Code}? Orders that already used it keep their discount.")">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-remove" title="Delete" aria-label="Delete coupon @coupon.Code">
                                     <i class="bi bi-trash3"></i>

@@ -91,7 +91,7 @@ else
                         <td class="admin-actions">
                             <a href="/Admin/EditPromo/@c.Id" class="btn-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
                             <form method="post" action="/Admin/DeletePromo/@c.Id" style="display:inline" data-submit-guard data-guard-quiet
-                                  onsubmit="return confirm('Delete promo card @c.BrandName?')">
+                                  data-confirm="@($"Delete promo card {c.BrandName}?")">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-remove" title="Delete" aria-label="Delete"><i class="bi bi-trash3"></i></button>
                             </form>

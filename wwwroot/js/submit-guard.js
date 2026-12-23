@@ -54,6 +54,19 @@
     document.querySelectorAll('[data-guard-proxy]').forEach(unlockButton);
   }
 
+  // Declarative confirm: <form data-confirm="Delete this item?">
+  // Registered before the double-submit guard so a cancelled confirm never locks the button.
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var message = form.getAttribute('data-confirm');
+    if (!message) return;
+    if (!window.confirm(message)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  });
+
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.tagName !== 'FORM' || !form.hasAttribute('data-submit-guard')) return;

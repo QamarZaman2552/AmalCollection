@@ -17,7 +17,7 @@
         </h1>
         <p style="color: var(--text-3); font-size: 0.85rem; margin: 0;">Inbox of customer enquiries submitted via the Contact form.</p>
     </div>
-    <a href="/Admin/Products" class="btn-glass">← Back to Dashboard</a>
+    <a href="/Admin/Products" class="btn-glass"><i class="bi bi-box" aria-hidden="true"></i> Products</a>
 </div>
 
 @if (!Model.Any())
@@ -51,7 +51,7 @@ else
         {
             <div class="msg-card @(msg.IsRead ? "msg-read" : "msg-unread")">
                 <div class="msg-card-left">
-                    <div class="msg-avatar">@msg.Name[0].ToString().ToUpper()</div>
+                    <div class="msg-avatar">@(string.IsNullOrWhiteSpace(msg.Name) ? "?" : char.ToUpperInvariant(msg.Name.Trim()[0]).ToString())</div>
                 </div>
                 <div class="msg-card-body">
                     <div class="msg-card-header">
@@ -62,7 +62,7 @@ else
                                 <span class="msg-new-pill">NEW</span>
                             }
                         </div>
-                        <span class="msg-date">@msg.CreatedAt.ToString("MMM dd, yyyy · HH:mm")</span>
+                        <span class="msg-date">@msg.CreatedAt.AddHours(5).ToString("MMM dd, yyyy · hh:mm tt") (PKT)</span>
                     </div>
                     <a href="mailto:@msg.Email" class="msg-email">@msg.Email</a>
                     <p class="msg-body">@msg.Message</p>
@@ -80,7 +80,7 @@ else
                             <span class="msg-read-label"><i class="bi bi-check2"></i> Read</span>
                         }
                         <form action="/Admin/DeleteMessage" method="post" class="d-inline" data-submit-guard data-guard-quiet
-                              onsubmit="return confirm('Delete this message from @msg.Name?')">
+                              data-confirm="@($"Delete this message from {msg.Name}?")">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@msg.Id" />
                             <button type="submit" class="btn-msg-delete"><i class="bi bi-trash3"></i> Delete</button>

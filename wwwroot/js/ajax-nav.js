@@ -74,16 +74,34 @@
 
     function runScripts(scope) {
         if (!scope) return;
-        var list = scope.querySelectorAll('script');
-        for (var i = 0; i < list.length; i++) {
-            var old = list[i];
-            var s = document.createElement('script');
-            for (var j = 0; j < old.attributes.length; j++) {
-                s.setAttribute(old.attributes[j].name, old.attributes[j].value);
+        var list = Array.prototype.slice.call(scope.querySelectorAll('script'));
+        var index = 0;
+        function next() {
+            while (index < list.length) {
+                var old = list[index++];
+                var s = document.createElement('script');
+                for (var j = 0; j < old.attributes.length; j++) {
+                    s.setAttribute(old.attributes[j].name, old.attributes[j].value);
+                }
+                s.textContent = old.textContent;
+                if (s.hasAttribute('src')) {
+                    // Dynamically inserted external scripts load async; wait for them
+                    // so the inline scripts after them (e.g. Analytics charts) can use them.
+                    var resumed = false;
+                    var resume = function () {
+                        if (resumed) return;
+                        resumed = true;
+                        next();
+                    };
+                    s.addEventListener('load', resume, { once: true });
+                    s.addEventListener('error', resume, { once: true });
+                    old.parentNode.replaceChild(s, old);
+                    return;
+                }
+                old.parentNode.replaceChild(s, old);
             }
-            s.textContent = old.textContent;
-            old.parentNode.replaceChild(s, old);
         }
+        next();
     }
 
     function syncAdminSidebar(doc) {
@@ -99,6 +117,12 @@
             var current = fa[i].getAttribute('aria-current');
             if (current) ca[i].setAttribute('aria-current', current);
             else ca[i].removeAttribute('aria-current');
+            // Keep sidebar counters (e.g. unread messages) in step after AJAX swaps
+            var freshBadge = fa[i].querySelector('.admin-badge');
+            var curBadge = ca[i].querySelector('.admin-badge');
+            if (freshBadge && curBadge) curBadge.textContent = freshBadge.textContent;
+            else if (freshBadge) ca[i].appendChild(freshBadge.cloneNode(true));
+            else if (curBadge) curBadge.remove();
         }
     }
 

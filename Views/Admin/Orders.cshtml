@@ -136,11 +136,22 @@ else
                                 <tbody>
                                     @foreach (var item in order.OrderItems)
                                     {
+                                        var variant = string.Join(" · ", new[]
+                                        {
+                                            string.IsNullOrWhiteSpace(item.Size) ? "" : $"Size: {item.Size}",
+                                            string.IsNullOrWhiteSpace(item.Color) ? "" : $"Color: {item.Color}"
+                                        }.Where(v => v.Length > 0));
                                         <tr>
                                             <td>
                                                 <div style="display:flex; align-items:center; gap:6px;">
                                                     <img src="@(item.Product?.ImagePath ?? "/images/placeholder.jpg")" alt="@(item.Product?.Name ?? "Product")" onerror="this.src='/images/placeholder.jpg'" style="width:24px; height:24px; object-fit:cover; border-radius:4px;" />
-                                                    <span style="font-size:0.85rem;">@item.Product?.Name</span>
+                                                    <div>
+                                                        <div style="font-size:0.85rem;">@item.Product?.Name</div>
+                                                        @if (variant.Length > 0)
+                                                        {
+                                                            <div class="cell-sub" style="font-size:0.72rem;">@variant</div>
+                                                        }
+                                                    </div>
                                                 </div>
                                             </td>
                                             <td style="font-size:0.85rem; font-weight:bold;">×@(item.Quantity)</td>

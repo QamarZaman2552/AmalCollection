@@ -78,7 +78,7 @@ else
                         <td class="admin-actions">
                             <a href="/Admin/EditSlide/@s.Id" class="btn-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
                             <form method="post" action="/Admin/DeleteSlide/@s.Id" style="display:inline" data-submit-guard data-guard-quiet
-                                  onsubmit="return confirm('Delete slide @s.Title?')">
+                                  data-confirm="@($"Delete slide {s.Title}?")">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-remove" title="Delete" aria-label="Delete"><i class="bi bi-trash3"></i></button>
                             </form>
