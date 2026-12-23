@@ -543,7 +543,32 @@ namespace ShoppingApp.Controllers
                 return View((Order?)null);
             }
 
+            RememberTrackedOrder(order!.Id);
             return View(order);
+        }
+
+        private const string TrackedOrdersKey = "TrackedOrderIds";
+
+        // Keeps the orders verified on the Track page so Buy Again works without login.
+        private void RememberTrackedOrder(int orderId)
+        {
+            var ids = (HttpContext.Session.GetString(TrackedOrdersKey) ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s, out var n) ? n : 0)
+                .Where(n => n > 0)
+                .Distinct()
+                .ToList();
+            ids.Remove(orderId);
+            ids.Insert(0, orderId);
+            HttpContext.Session.SetString(TrackedOrdersKey, string.Join(',', ids.Take(10)));
+        }
+
+        private bool IsOrderTracked(int orderId)
+        {
+            return (HttpContext.Session.GetString(TrackedOrdersKey) ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s, out var n) ? n : 0)
+                .Contains(orderId);
         }
 
         private static string NormalizePhone(string phone)
@@ -569,34 +594,17 @@ namespace ShoppingApp.Controllers
             return View(orders);
         }
 
-        // ─── Buy Again (re-add items from a past order) ───────────
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult Reorder(int id)
+        // ─── Buy Again helpers ───────────────────────────────────
+        private static bool HasOption(string? raw, string value) =>
+            (raw ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(o => string.Equals(o, value, StringComparison.OrdinalIgnoreCase));
+
+        // Items from a past order that can still be bought with the same variant.
+        private static List<(Product Product, int Qty, string Size, string Color)> ResolveReorderItems(
+            Order order, out int skippedItems)
         {
-            if (UserId == null) return RedirectToAction("Login", "Auth");
-            if (HttpContext.Session.GetString("UserRole") == "admin")
-            {
-                TempData["Error"] = "Admins cannot purchase products.";
-                return RedirectToAction("History");
-            }
-
-            var order = _db.Orders
-                .AsNoTracking()
-                .Include(o => o.OrderItems)
-                .ThenInclude(oi => oi.Product)
-                .FirstOrDefault(o => o.Id == id && o.UserId == UserId);
-            if (order == null) return NotFound();
-
-            static bool HasOption(string? raw, string value) =>
-                (raw ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Any(o => string.Equals(o, value, StringComparison.OrdinalIgnoreCase));
-
-            var cartItems = _db.CartItems.Where(c => c.UserId == UserId).ToList();
-            var addedItems = 0;
-            var skippedItems = 0;
-            var adjustedItems = 0;
-
+            var pending = new List<(Product, int, string, string)>();
+            skippedItems = 0;
             foreach (var item in order.OrderItems)
             {
                 var product = item.Product;
@@ -623,6 +631,29 @@ namespace ShoppingApp.Controllers
                     continue;
                 }
 
+                pending.Add((product, item.Quantity > 0 ? item.Quantity : 1, size, color));
+            }
+            return pending;
+        }
+
+        private static string ReorderAddedMessage(int orderId, int addedItems, int adjustedItems, int skippedItems)
+        {
+            var message = $"{addedItems} item{(addedItems == 1 ? "" : "s")} from order #{orderId} added to your cart.";
+            if (adjustedItems > 0)
+                message += " Some quantities were adjusted to the available stock.";
+            if (skippedItems > 0)
+                message += $" {skippedItems} item{(skippedItems == 1 ? " was" : "s were")} unavailable.";
+            return message;
+        }
+
+        private void AddReorderItemsToUserCart(
+            int userId,
+            List<(Product Product, int Qty, string Size, string Color)> pending,
+            ref int addedItems, ref int adjustedItems, ref int skippedItems)
+        {
+            var cartItems = _db.CartItems.Where(c => c.UserId == userId).ToList();
+            foreach (var (product, wanted, size, color) in pending)
+            {
                 var existing = cartItems.FirstOrDefault(c =>
                     c.ProductId == product.Id && c.Size == size && c.Color == color);
                 var room = product.Stock - (existing?.Quantity ?? 0);
@@ -632,7 +663,6 @@ namespace ShoppingApp.Controllers
                     continue;
                 }
 
-                var wanted = item.Quantity > 0 ? item.Quantity : 1;
                 var addQty = Math.Min(wanted, room);
                 if (addQty < wanted) adjustedItems++;
 
@@ -644,7 +674,7 @@ namespace ShoppingApp.Controllers
                 {
                     var newItem = new CartItem
                     {
-                        UserId = UserId.Value,
+                        UserId = userId,
                         ProductId = product.Id,
                         Quantity = addQty,
                         Size = size,
@@ -655,6 +685,70 @@ namespace ShoppingApp.Controllers
                 }
                 addedItems++;
             }
+        }
+
+        private void AddReorderItemsToGuestCart(
+            List<(Product Product, int Qty, string Size, string Color)> pending,
+            ref int addedItems, ref int adjustedItems, ref int skippedItems)
+        {
+            var guest = _guestCart.Get(HttpContext.Session);
+            foreach (var (product, wanted, size, color) in pending)
+            {
+                var existing = guest.FirstOrDefault(g =>
+                    g.ProductId == product.Id && g.Size == size && g.Color == color);
+                var room = product.Stock - (existing?.Quantity ?? 0);
+                if (room <= 0)
+                {
+                    skippedItems++;
+                    continue;
+                }
+
+                var addQty = Math.Min(wanted, room);
+                if (addQty < wanted) adjustedItems++;
+
+                if (existing != null)
+                {
+                    existing.Quantity += addQty;
+                }
+                else
+                {
+                    guest.Add(new GuestCartItem
+                    {
+                        ProductId = product.Id,
+                        Quantity = addQty,
+                        Size = size,
+                        Color = color
+                    });
+                }
+                addedItems++;
+            }
+
+            if (addedItems > 0) _guestCart.Save(HttpContext.Session, guest);
+        }
+
+        // ─── Buy Again (re-add items from a past order) ───────────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult Reorder(int id)
+        {
+            if (UserId == null) return RedirectToAction("Login", "Auth");
+            if (HttpContext.Session.GetString("UserRole") == "admin")
+            {
+                TempData["Error"] = "Admins cannot purchase products.";
+                return RedirectToAction("History");
+            }
+
+            var order = _db.Orders
+                .AsNoTracking()
+                .Include(o => o.OrderItems)
+                .ThenInclude(oi => oi.Product)
+                .FirstOrDefault(o => o.Id == id && o.UserId == UserId);
+            if (order == null) return NotFound();
+
+            var pending = ResolveReorderItems(order, out var skippedItems);
+            var addedItems = 0;
+            var adjustedItems = 0;
+            AddReorderItemsToUserCart(UserId.Value, pending, ref addedItems, ref adjustedItems, ref skippedItems);
 
             if (addedItems == 0)
             {
@@ -663,13 +757,54 @@ namespace ShoppingApp.Controllers
             }
 
             _db.SaveChanges();
+            TempData["Success"] = ReorderAddedMessage(order.Id, addedItems, adjustedItems, skippedItems);
+            return RedirectToAction("Index", "Cart");
+        }
 
-            var message = $"{addedItems} item{(addedItems == 1 ? "" : "s")} from order #{order.Id} added to your cart.";
-            if (adjustedItems > 0)
-                message += " Some quantities were adjusted to the available stock.";
-            if (skippedItems > 0)
-                message += $" {skippedItems} item{(skippedItems == 1 ? " was" : "s were")} unavailable.";
-            TempData["Success"] = message;
+        // ─── Buy Again from Track Order (guests + customers) ─────
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult ReorderTracked(int id)
+        {
+            if (HttpContext.Session.GetString("UserRole") == "admin")
+            {
+                TempData["Error"] = "Admins cannot purchase products.";
+                return RedirectToAction("Track");
+            }
+
+            var order = _db.Orders
+                .AsNoTracking()
+                .Include(o => o.OrderItems)
+                .ThenInclude(oi => oi.Product)
+                .FirstOrDefault(o => o.Id == id);
+
+            var ownsOrder = UserId != null && order?.UserId == UserId;
+            if (order == null || (!ownsOrder && !IsOrderTracked(id)))
+            {
+                TempData["Error"] = "Please track your order again to use Buy Again.";
+                return RedirectToAction("Track");
+            }
+
+            var pending = ResolveReorderItems(order, out var skippedItems);
+            var addedItems = 0;
+            var adjustedItems = 0;
+            if (UserId == null)
+            {
+                AddReorderItemsToGuestCart(pending, ref addedItems, ref adjustedItems, ref skippedItems);
+            }
+            else
+            {
+                AddReorderItemsToUserCart(UserId.Value, pending, ref addedItems, ref adjustedItems, ref skippedItems);
+            }
+
+            if (addedItems == 0)
+            {
+                TempData["Error"] = "None of the items from this order are currently available.";
+                return RedirectToAction("Index", "Cart");
+            }
+
+            if (UserId != null) _db.SaveChanges();
+            TempData["Success"] = ReorderAddedMessage(order.Id, addedItems, adjustedItems, skippedItems);
             return RedirectToAction("Index", "Cart");
         }
 

@@ -21,6 +21,15 @@
                 </div>
                 <div class="otc-actions">
                     <span class="order-status status-@Model.Status">@Model.Status.ToUpper()</span>
+                    @if (Context.Session.GetString("UserRole") != "admin")
+                    {
+                        <form method="post" action="/Orders/ReorderTracked/@Model.Id" class="otc-reorder-form">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn-gold otc-reorder" aria-label="Buy items from order #@Model.Id again">
+                                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Buy Again
+                            </button>
+                        </form>
+                    }
                     <button type="button" class="btn-glass otc-print" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
                 </div>
             </div>
