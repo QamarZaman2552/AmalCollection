@@ -200,7 +200,7 @@ html.announce-dismissed .announce { display: none; }
   position: absolute;
   left: 0; right: 0; top: calc(100% + 8px);
   z-index: 1400;
-  background: var(--card);
+  background: #fff;
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 18px 44px rgba(20, 18, 14, 0.18);
@@ -240,6 +240,15 @@ html.announce-dismissed .announce { display: none; }
 }
 .ss-chip:hover { border-color: var(--gold); color: var(--gold); }
 .ss-empty { padding: 0.75rem 0.65rem; font-size: 0.8rem; line-height: 1.5; color: var(--text-3); }
+.ss-group-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ss-clear {
+  background: none; border: 0; padding: 0; border-radius: 4px;
+  font-size: 0.68rem; font-weight: 600; letter-spacing: 0.02em;
+  text-transform: none; color: var(--text-3); cursor: pointer;
+}
+.ss-clear:hover, .ss-clear:focus-visible { color: var(--gold); }
+.ss-chip-recent { display: inline-flex; align-items: center; gap: 4px; }
+.ss-chip-recent i { font-size: 0.72rem; opacity: 0.7; }
 
 .ac-icon-btn {
   width: 42px; height: 42px;

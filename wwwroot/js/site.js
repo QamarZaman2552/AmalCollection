@@ -982,6 +982,54 @@ pageInit(initFilterDrawer);
   const cache = Object.create(null);
   const MAX_CACHE = 40;
 
+  // ── Recent searches (localStorage — survive reloads, work for guests too) ──
+  const RECENT_KEY = 'amal.recentSearches';
+  const RECENT_MAX = 6;
+
+  function readRecent() {
+    try {
+      const raw = window.localStorage.getItem(RECENT_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(t => typeof t === 'string')
+        .map(t => t.trim())
+        .filter(t => t.length >= 2)
+        .slice(0, RECENT_MAX);
+    } catch (e) { return []; }
+  }
+
+  function writeRecent(list) {
+    try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch (e) {}
+  }
+
+  function saveRecent(term) {
+    const t = String(term == null ? '' : term).replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (t.length < 2) return;
+    writeRecent([t].concat(readRecent().filter(x => x.toLowerCase() !== t.toLowerCase())));
+  }
+
+  function clearRecent() {
+    try { window.localStorage.removeItem(RECENT_KEY); } catch (e) {}
+  }
+
+  // Clicking a search link or landing directly on a results page also counts.
+  function saveFromSearchUrl(href) {
+    try {
+      const u = new URL(href, location.href);
+      if (u.origin !== location.origin) return;
+      if (u.pathname.replace(/\/+$/, '').toLowerCase() !== '/products/search') return;
+      const q = (u.searchParams.get('q') || '').trim();
+      if (q.length >= 2) saveRecent(q);
+    } catch (e) {}
+  }
+
+  saveFromSearchUrl(location.href);
+  document.addEventListener('click', function (e) {
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a) saveFromSearchUrl(a.getAttribute('href'));
+  }, true);
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -1013,6 +1061,16 @@ pageInit(initFilterDrawer);
     box.hidden = true;
     form.appendChild(box);
 
+    box.addEventListener('click', e => {
+      const clearBtn = e.target && e.target.closest ? e.target.closest('[data-ss-clear]') : null;
+      if (!clearBtn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearRecent();
+      load(input.value.trim().length >= 2 ? input.value.trim() : '');
+      input.focus();
+    });
+
     let timer = null;
     let activeIndex = -1;
     let items = [];
@@ -1029,6 +1087,19 @@ pageInit(initFilterDrawer);
       const products = (data && data.products) || [];
       const terms = (data && data.terms) || [];
       let html = '';
+
+      // Empty (or 1-char) box: show what this shopper looked for last time.
+      const recent = query.length < 2 ? readRecent() : [];
+      if (recent.length) {
+        html += '<div class="ss-group ss-group-row"><span>Recent searches</span>' +
+                  '<button type="button" class="ss-clear" data-ss-clear>Clear</button></div>' +
+                '<div class="ss-chips">';
+        recent.forEach(t => {
+          html += '<a class="ss-chip ss-chip-recent" href="/Products/Search?q=' + encodeURIComponent(t) + '">' +
+                    '<i class="bi bi-clock-history" aria-hidden="true"></i>' + esc(t) + '</a>';
+        });
+        html += '</div>';
+      }
 
       if (products.length) {
         html += '<div class="ss-group">Products</div>';
@@ -1113,7 +1184,11 @@ pageInit(initFilterDrawer);
       }
     });
 
-    form.addEventListener('submit', close);
+    form.addEventListener('submit', () => {
+      const q = input.value.trim();
+      if (q.length >= 2) saveRecent(q);
+      close();
+    });
     document.addEventListener('click', e => {
       if (!form.contains(e.target)) close();
     });
