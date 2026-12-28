@@ -93,70 +93,89 @@ namespace ShoppingApp.Services
         {
             try
             {
-                var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
-                if (user == null)
-                    return CheckoutResult.Fail("User not found.");
+                var strategy = _db.Database.CreateExecutionStrategy();
+                var attempt = 0;
 
-                var items = await _db.CartItems
-                    .Include(c => c.Product)
-                    .Where(c => c.UserId == userId)
-                    .ToListAsync(cancellationToken);
-
-                var validation = Validate(user, items, deliveryAddress, paymentMethod);
-                if (!validation.IsValid)
-                    return CheckoutResult.Fail(validation.Error!);
-
-                var cartTotal = validation.CartTotal!.Value;
-                var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, cancellationToken);
-                var deliveryCharge = ComputeDeliveryCharge(items, settings);
-                var discount = CouponService.CalculateDiscount(coupon, cartTotal);
-                var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
-
-                var stockError = FindStockError(items);
-                if (stockError != null)
-                    return CheckoutResult.Fail(stockError);
-
-                foreach (var item in items)
-                    item.Product!.Stock -= item.Quantity;
-
-                var order = new Order
+                return await strategy.ExecuteAsync(async ct =>
                 {
-                    UserId = userId,
-                    Subtotal = cartTotal,
-                    DeliveryCharge = deliveryCharge,
-                    DiscountAmount = discount,
-                    CouponCode = discount > 0 ? coupon?.Code : null,
-                    TotalAmount = grandTotal,
-                    DeliveryAddress = deliveryAddress.Trim(),
-                    PaymentMethod = paymentMethod.Trim(),
-                    Status = "pending",
-                    CreatedAt = DateTime.UtcNow
-                };
+                    if (attempt++ > 0)
+                        _db.ChangeTracker.Clear();
 
-                foreach (var item in items)
-                {
-                    order.OrderItems.Add(new OrderItem
+                    await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+                    var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+                    if (user == null)
+                        return CheckoutResult.Fail("User not found.");
+
+                    var items = await _db.CartItems
+                        .Include(c => c.Product)
+                        .Where(c => c.UserId == userId)
+                        .ToListAsync(ct);
+
+                    var validation = Validate(user, items, deliveryAddress, paymentMethod);
+                    if (!validation.IsValid)
+                        return CheckoutResult.Fail(validation.Error!);
+
+                    var cartTotal = validation.CartTotal!.Value;
+                    var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, ct);
+                    var deliveryCharge = ComputeDeliveryCharge(items, settings);
+                    var discount = CouponService.CalculateDiscount(coupon, cartTotal);
+                    var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
+
+                    // Conditional updates inside the transaction guarantee that two
+                    // concurrent checkouts can never push stock below zero.
+                    var stockChanges = GroupStockChanges(items);
+                    var stockError = await DecrementStockAsync(stockChanges, ct);
+                    if (stockError != null)
+                        return CheckoutResult.Fail(stockError);
+
+                    var order = new Order
                     {
-                        ProductId = item.ProductId,
-                        Quantity = item.Quantity,
-                        UnitPrice = item.Product!.FinalPrice,
-                        Size = item.Size ?? "",
-                        Color = item.Color ?? ""
+                        UserId = userId,
+                        Subtotal = cartTotal,
+                        DeliveryCharge = deliveryCharge,
+                        DiscountAmount = discount,
+                        CouponCode = discount > 0 ? coupon?.Code : null,
+                        TotalAmount = grandTotal,
+                        DeliveryAddress = deliveryAddress.Trim(),
+                        PaymentMethod = paymentMethod.Trim(),
+                        Status = "pending",
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    foreach (var item in items)
+                    {
+                        order.OrderItems.Add(new OrderItem
+                        {
+                            ProductId = item.ProductId,
+                            Quantity = item.Quantity,
+                            UnitPrice = item.Product!.FinalPrice,
+                            Size = item.Size ?? "",
+                            Color = item.Color ?? ""
+                        });
+                    }
+
+                    order.StatusEvents.Add(new OrderStatusEvent
+                    {
+                        Status = "pending",
+                        CreatedAt = order.CreatedAt
                     });
-                }
 
-                order.StatusEvents.Add(new OrderStatusEvent
-                {
-                    Status = "pending",
-                    CreatedAt = order.CreatedAt
-                });
+                    _db.Orders.Add(order);
+                    _db.CartItems.RemoveRange(items);
+                    var usedCouponId = await IncrementCouponUsageAsync(discount, coupon, ct);
+                    SyncTrackedStock(stockChanges);
+                    if (usedCouponId.HasValue)
+                        SyncTrackedCouponUsage(usedCouponId.Value);
+                    await _db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
 
-                _db.Orders.Add(order);
-                _db.CartItems.RemoveRange(items);
-                if (discount > 0 && coupon != null) coupon.UsedCount++;
-                await _db.SaveChangesAsync(cancellationToken);
-
-                return CheckoutResult.Ok(order.Id, order.TotalAmount);
+                    return CheckoutResult.Ok(order.Id, order.TotalAmount);
+                }, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return CheckoutResult.Fail("Your cart changed while checking out. Please review your cart and try again.");
             }
             catch (Exception ex)
             {
@@ -192,59 +211,171 @@ namespace ShoppingApp.Services
                 if (stockError != null)
                     return CheckoutResult.Fail(stockError);
 
-                var cartTotal = ComputeCartTotal(items);
-                var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, cancellationToken);
-                var deliveryCharge = ComputeDeliveryCharge(items, settings);
-                var discount = CouponService.CalculateDiscount(coupon, cartTotal);
-                var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
+                var strategy = _db.Database.CreateExecutionStrategy();
+                var attempt = 0;
 
-                foreach (var item in items)
-                    item.Product!.Stock -= item.Quantity;
-
-                var order = new Order
+                return await strategy.ExecuteAsync(async ct =>
                 {
-                    UserId = null,
-                    GuestName = guestName.Trim(),
-                    GuestPhone = guestPhone.Trim(),
-                    GuestEmail = guestEmail,
-                    Subtotal = cartTotal,
-                    DeliveryCharge = deliveryCharge,
-                    DiscountAmount = discount,
-                    CouponCode = discount > 0 ? coupon?.Code : null,
-                    TotalAmount = grandTotal,
-                    DeliveryAddress = deliveryAddress.Trim(),
-                    PaymentMethod = paymentMethod.Trim(),
-                    Status = "pending",
-                    CreatedAt = DateTime.UtcNow
-                };
+                    if (attempt++ > 0)
+                        _db.ChangeTracker.Clear();
 
-                foreach (var item in items)
-                {
-                    order.OrderItems.Add(new OrderItem
+                    await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+                    var cartTotal = ComputeCartTotal(items);
+                    var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, ct);
+                    var deliveryCharge = ComputeDeliveryCharge(items, settings);
+                    var discount = CouponService.CalculateDiscount(coupon, cartTotal);
+                    var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
+
+                    // Conditional updates inside the transaction guarantee that two
+                    // concurrent checkouts can never push stock below zero.
+                    var stockChanges = GroupStockChanges(items);
+                    var decrementError = await DecrementStockAsync(stockChanges, ct);
+                    if (decrementError != null)
+                        return CheckoutResult.Fail(decrementError);
+
+                    var order = new Order
                     {
-                        ProductId = item.ProductId,
-                        Quantity = item.Quantity,
-                        UnitPrice = item.Product!.FinalPrice,
-                        Size = item.Size ?? "",
-                        Color = item.Color ?? ""
+                        UserId = null,
+                        GuestName = guestName.Trim(),
+                        GuestPhone = guestPhone.Trim(),
+                        GuestEmail = guestEmail,
+                        Subtotal = cartTotal,
+                        DeliveryCharge = deliveryCharge,
+                        DiscountAmount = discount,
+                        CouponCode = discount > 0 ? coupon?.Code : null,
+                        TotalAmount = grandTotal,
+                        DeliveryAddress = deliveryAddress.Trim(),
+                        PaymentMethod = paymentMethod.Trim(),
+                        Status = "pending",
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    foreach (var item in items)
+                    {
+                        order.OrderItems.Add(new OrderItem
+                        {
+                            ProductId = item.ProductId,
+                            Quantity = item.Quantity,
+                            UnitPrice = item.Product!.FinalPrice,
+                            Size = item.Size ?? "",
+                            Color = item.Color ?? ""
+                        });
+                    }
+
+                    order.StatusEvents.Add(new OrderStatusEvent
+                    {
+                        Status = "pending",
+                        CreatedAt = order.CreatedAt
                     });
-                }
 
-                order.StatusEvents.Add(new OrderStatusEvent
-                {
-                    Status = "pending",
-                    CreatedAt = order.CreatedAt
-                });
+                    _db.Orders.Add(order);
+                    var usedCouponId = await IncrementCouponUsageAsync(discount, coupon, ct);
+                    SyncTrackedStock(stockChanges);
+                    if (usedCouponId.HasValue)
+                        SyncTrackedCouponUsage(usedCouponId.Value);
+                    await _db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
 
-                _db.Orders.Add(order);
-                if (discount > 0 && coupon != null) coupon.UsedCount++;
-                await _db.SaveChangesAsync(cancellationToken);
-
-                return CheckoutResult.Ok(order.Id, order.TotalAmount);
+                    return CheckoutResult.Ok(order.Id, order.TotalAmount);
+                }, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return CheckoutResult.Fail("Your cart changed while checking out. Please review your cart and try again.");
             }
             catch (Exception ex)
             {
                 return CheckoutResult.Fail($"Checkout failed: {ex.Message}");
+            }
+        }
+
+        private sealed record StockChange(int ProductId, int Quantity, string ProductName);
+
+        private static List<StockChange> GroupStockChanges(IReadOnlyList<CartItem> items) =>
+            items
+                .GroupBy(i => i.ProductId)
+                .Select(g => new StockChange(
+                    g.Key,
+                    g.Sum(i => i.Quantity),
+                    g.First().Product?.Name ?? "Product"))
+                .OrderBy(c => c.ProductId)
+                .ToList();
+
+        private async Task<string?> DecrementStockAsync(
+            IReadOnlyList<StockChange> changes,
+            CancellationToken cancellationToken)
+        {
+            foreach (var change in changes)
+            {
+                var productId = change.ProductId;
+                var quantity = change.Quantity;
+
+                var affected = await _db.Products
+                    .Where(p => p.Id == productId && p.Stock >= quantity)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock - quantity), cancellationToken);
+
+                if (affected == 0)
+                {
+                    var current = await _db.Products
+                        .AsNoTracking()
+                        .Where(p => p.Id == productId)
+                        .Select(p => new { p.Stock })
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    if (current == null)
+                        return $"\"{change.ProductName}\" is no longer available.";
+
+                    return $"Not enough stock for \"{change.ProductName}\". Available: {Math.Max(0, current.Stock)}, in cart: {quantity}.";
+                }
+            }
+
+            return null;
+        }
+
+        private async Task<int?> IncrementCouponUsageAsync(
+            decimal discount,
+            Coupon? coupon,
+            CancellationToken cancellationToken)
+        {
+            if (discount <= 0 || coupon == null) return null;
+
+            var couponId = coupon.Id;
+            var affected = await _db.Coupons
+                .Where(c => c.Id == couponId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedCount, c => c.UsedCount + 1), cancellationToken);
+
+            return affected > 0 ? couponId : null;
+        }
+
+        private void SyncTrackedStock(IReadOnlyList<StockChange> changes)
+        {
+            var entries = _db.ChangeTracker.Entries<Product>().ToList();
+            foreach (var entry in entries)
+            {
+                var change = changes.FirstOrDefault(c => c.ProductId == entry.Entity.Id);
+                if (change == null) continue;
+
+                var stock = entry.Property(p => p.Stock);
+                var newStock = entry.Entity.Stock - change.Quantity;
+                stock.CurrentValue = newStock;
+                stock.OriginalValue = newStock;
+                stock.IsModified = false;
+            }
+        }
+
+        private void SyncTrackedCouponUsage(int couponId)
+        {
+            var entries = _db.ChangeTracker.Entries<Coupon>().ToList();
+            foreach (var entry in entries)
+            {
+                if (entry.Entity.Id != couponId) continue;
+
+                var usedCount = entry.Property(c => c.UsedCount);
+                var newCount = entry.Entity.UsedCount + 1;
+                usedCount.CurrentValue = newCount;
+                usedCount.OriginalValue = newCount;
+                usedCount.IsModified = false;
             }
         }
 

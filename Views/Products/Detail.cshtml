@@ -12,8 +12,11 @@
     bool userReviewed  = (bool)(ViewBag.UserReviewed ?? false);
     bool hasPurchased  = (bool)(ViewBag.HasPurchased ?? false);
 
-    var gallery = Model.Images?.OrderBy(i => i.SortOrder).ToList() ?? new List<ProductImage>();
-    if (!gallery.Any() && !string.IsNullOrEmpty(Model.ImagePath))
+    var gallery = (Model.Images ?? new List<ProductImage>())
+        .Where(i => !string.IsNullOrWhiteSpace(i.ImagePath))
+        .OrderBy(i => i.SortOrder)
+        .ToList();
+    if (!gallery.Any() && !string.IsNullOrWhiteSpace(Model.ImagePath))
         gallery.Add(new ProductImage { Id = 0, ProductId = Model.Id, ImagePath = Model.ImagePath, SortOrder = 0 });
     var galleryPaths = gallery
         .Select(g => g.ImagePath)
@@ -115,9 +118,10 @@
                 @if (gallery.Count > 1)
                 {
                     <div class="pd-thumbs" id="pdThumbs">
-                        @foreach (var img in gallery)
+                        @for (var i = 0; i < gallery.Count; i++)
                         {
-                            <button type="button" class="pd-thumb @(img == gallery.First() ? "active" : "")" data-src="@ImageUrl.Src(img.ImagePath, 800)" data-srcset="@ImageUrl.SrcSet(img.ImagePath, ImageUrl.DetailWidths)">
+                            var img = gallery[i];
+                            <button type="button" class="pd-thumb @(i == 0 ? "active" : "")" data-index="@i" data-src="@ImageUrl.Src(img.ImagePath, 800)" data-srcset="@ImageUrl.SrcSet(img.ImagePath, ImageUrl.DetailWidths)">
                                 <img src="@ImageUrl.Src(img.ImagePath, 160)" alt="@Model.Name" loading="lazy" decoding="async" onerror="this.src='/images/placeholder.jpg'" />
                             </button>
                         }
@@ -747,6 +751,14 @@ document.querySelectorAll('.pd-thumb').forEach(function (btn) {
     }
 
     function syncIndex() {
+        var active = document.querySelector('#pdThumbs .pd-thumb.active');
+        if (active) {
+            var activeIndex = parseInt(active.getAttribute('data-index'), 10);
+            if (!isNaN(activeIndex) && activeIndex >= 0 && activeIndex < images.length) {
+                idx = activeIndex;
+                return;
+            }
+        }
         var i = images.indexOf(mainImg.getAttribute('src'));
         if (i >= 0) idx = i;
     }

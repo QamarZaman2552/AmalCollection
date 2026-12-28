@@ -27,21 +27,22 @@ namespace ShoppingApp.Controllers
         private int? UserId => HttpContext.Session.GetInt32("UserId");
         private bool IsAdmin => HttpContext.Session.GetString("UserRole") == "admin";
 
-        private List<WishlistItem> HydrateGuest(List<int> productIds)
+        private List<WishlistItem> HydrateGuest(List<GuestWishlistEntry> entries)
         {
-            if (productIds.Count == 0) return new List<WishlistItem>();
+            if (entries.Count == 0) return new List<WishlistItem>();
+            var productIds = entries.Select(e => e.ProductId).Distinct().ToList();
             var products = _db.Products.Where(p => productIds.Contains(p.Id)).ToList();
             var items = new List<WishlistItem>();
-            foreach (var id in productIds)
+            foreach (var entry in entries)
             {
-                var p = products.FirstOrDefault(x => x.Id == id);
+                var p = products.FirstOrDefault(x => x.Id == entry.ProductId);
                 if (p == null) continue;
                 items.Add(new WishlistItem
                 {
-                    Id = -id,
+                    Id = -entry.ProductId,
                     UserId = -1,
-                    ProductId = id,
-                    AddedAt = DateTime.UtcNow,
+                    ProductId = entry.ProductId,
+                    AddedAt = entry.AddedAt,
                     Product = p
                 });
             }
@@ -111,14 +112,19 @@ namespace ShoppingApp.Controllers
             if (UserId == null)
             {
                 var guest = _guestWish.Get(HttpContext.Session);
-                if (guest.Contains(productId))
+                var existingEntry = guest.FirstOrDefault(e => e.ProductId == productId);
+                if (existingEntry != null)
                 {
-                    guest.Remove(productId);
+                    guest.Remove(existingEntry);
                     TempData["WishlistMsg"] = "removed";
                 }
                 else
                 {
-                    guest.Add(productId);
+                    guest.Add(new GuestWishlistEntry
+                    {
+                        ProductId = productId,
+                        AddedAt = DateTime.UtcNow
+                    });
                     TempData["WishlistMsg"] = "added";
                 }
                 _guestWish.Save(HttpContext.Session, guest);
@@ -171,7 +177,7 @@ namespace ShoppingApp.Controllers
             if (UserId == null)
             {
                 var guest = _guestWish.Get(HttpContext.Session);
-                guest.Remove(productId);
+                guest.RemoveAll(e => e.ProductId == productId);
                 _guestWish.Save(HttpContext.Session, guest);
                 TempData["Success"] = "Removed from wishlist.";
                 return RedirectToAction("Index");
@@ -205,7 +211,7 @@ namespace ShoppingApp.Controllers
             if (UserId == null)
             {
                 var guest = _guestWish.Get(HttpContext.Session);
-                var removed = guest.RemoveAll(ids.Contains);
+                var removed = guest.RemoveAll(e => ids.Contains(e.ProductId));
                 _guestWish.Save(HttpContext.Session, guest);
                 TempData["Success"] = removed == 1
                     ? "Removed 1 item from your wishlist."
@@ -287,7 +293,7 @@ namespace ShoppingApp.Controllers
                 {
                     _guestCart.Save(HttpContext.Session, guestCart);
                     var guestWish = _guestWish.Get(HttpContext.Session);
-                    guestWish.RemoveAll(movedIds.Contains);
+                    guestWish.RemoveAll(e => movedIds.Contains(e.ProductId));
                     _guestWish.Save(HttpContext.Session, guestWish);
                 }
             }
@@ -392,7 +398,7 @@ namespace ShoppingApp.Controllers
                 var existing = guestCart.FirstOrDefault(g => g.ProductId == productId);
                 if (existing != null) existing.Quantity++;
                 else guestCart.Add(new GuestCartItem { ProductId = productId, Quantity = 1, Size = "", Color = "" });
-                guestWish.Remove(productId);
+                guestWish.RemoveAll(e => e.ProductId == productId);
                 _guestCart.Save(HttpContext.Session, guestCart);
                 _guestWish.Save(HttpContext.Session, guestWish);
                 TempData["Success"] = $"{product.Name} moved to cart!";
