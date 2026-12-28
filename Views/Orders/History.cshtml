@@ -69,7 +69,7 @@
                     order.CouponCode,
                     order.PaymentMethod,
                     order.DeliveryAddress,
-                    string.Join(" ", order.OrderItems.Select(i => i.Product?.Name)),
+                    string.Join(" ", order.OrderItems.Select(i => i.Product?.Name ?? "Deleted product")),
                     string.Join(" ", order.OrderItems.Select(i => i.Size)),
                     string.Join(" ", order.OrderItems.Select(i => i.Color))).ToLowerInvariant();
 
@@ -105,11 +105,11 @@
                         {
                             <div class="otc-item">
                                 <img src="@ImageUrl.Src(item.Product?.ImagePath, 160)"
-                                     alt="@item.Product?.Name"
+                                     alt="@(item.Product?.Name ?? "Deleted product")"
                                      loading="lazy" decoding="async"
                                      onerror="this.src='/images/placeholder.jpg'" />
                                 <div class="otc-item-info">
-                                    <div class="otc-item-name">@item.Product?.Name</div>
+                                    <div class="otc-item-name">@(item.Product?.Name ?? "Deleted product")</div>
                                     <div class="otc-item-qty">
                                         Qty: @item.Quantity
                                         @if (!string.IsNullOrEmpty(item.Size)) { <span> · Size: @item.Size</span> }
@@ -117,7 +117,10 @@
                                     </div>
                                 </div>
                                 <div class="otc-item-price">PKR @((item.UnitPrice * item.Quantity).ToString("N0"))</div>
-                                <a href="/Products/Detail/@item.ProductId" class="btn-glass" style="font-size:0.8rem;padding:0.3rem 0.8rem;">Review</a>
+                                @if (item.Product != null && !string.Equals(order.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <a href="/Products/Detail/@item.ProductId" class="btn-glass" style="font-size:0.8rem;padding:0.3rem 0.8rem;">Review</a>
+                                }
                             </div>
                         }
                     </div>

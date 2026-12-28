@@ -13,6 +13,25 @@ namespace ShoppingApp.Services
         public static decimal ComputeCartTotal(IEnumerable<CartItem> items) =>
             items.Sum(i => (i.Product?.FinalPrice ?? 0m) * i.Quantity);
 
+        // Stock is tracked per product, not per size/color row, so cart rows for the
+        // same product must be summed before comparing against Product.Stock.
+        public static string? FindStockError(IEnumerable<CartItem> items)
+        {
+            var list = items.ToList();
+            if (list.Any(i => i.Product == null))
+                return "A product in your cart is no longer available.";
+
+            foreach (var group in list.GroupBy(i => i.ProductId))
+            {
+                var product = group.First().Product!;
+                var cartQty = group.Sum(i => i.Quantity);
+                if (cartQty > product.Stock)
+                    return $"Not enough stock for \"{product.Name}\". Available: {product.Stock}, in cart: {cartQty}.";
+            }
+
+            return null;
+        }
+
         /// <summary>Total discount amount the customer is saving versus list price.</summary>
         public static decimal ComputeSavings(IEnumerable<CartItem> items) =>
             items.Sum(i => i.Product == null
@@ -58,15 +77,9 @@ namespace ShoppingApp.Services
             if (string.IsNullOrWhiteSpace(paymentMethod))
                 return CheckoutValidation.Fail("Please select a payment method.");
 
-            foreach (var item in items)
-            {
-                if (item.Product == null)
-                    return CheckoutValidation.Fail("A product in your cart is no longer available.");
-
-                if (item.Quantity > item.Product.Stock)
-                    return CheckoutValidation.Fail(
-                        $"Not enough stock for \"{item.Product.Name}\". Available: {item.Product.Stock}, in cart: {item.Quantity}.");
-            }
+            var stockError = FindStockError(items);
+            if (stockError != null)
+                return CheckoutValidation.Fail(stockError);
 
             return CheckoutValidation.Ok(cartTotal);
         }
@@ -99,15 +112,12 @@ namespace ShoppingApp.Services
                 var discount = CouponService.CalculateDiscount(coupon, cartTotal);
                 var grandTotal = Math.Max(0m, cartTotal + deliveryCharge - discount);
 
-                foreach (var item in items)
-                {
-                    var product = item.Product!;
-                    if (item.Quantity > product.Stock)
-                        return CheckoutResult.Fail(
-                            $"Not enough stock for \"{product.Name}\". Available: {product.Stock}.");
+                var stockError = FindStockError(items);
+                if (stockError != null)
+                    return CheckoutResult.Fail(stockError);
 
-                    product.Stock -= item.Quantity;
-                }
+                foreach (var item in items)
+                    item.Product!.Stock -= item.Quantity;
 
                 var order = new Order
                 {
@@ -178,14 +188,9 @@ namespace ShoppingApp.Services
                 if (!items.Any() || items.All(i => i.Product == null))
                     return CheckoutResult.Fail("Your cart is empty. Add items before checkout.");
 
-                foreach (var item in items)
-                {
-                    if (item.Product == null)
-                        return CheckoutResult.Fail("A product in your cart is no longer available.");
-                    if (item.Quantity > item.Product.Stock)
-                        return CheckoutResult.Fail(
-                            $"Not enough stock for \"{item.Product.Name}\". Available: {item.Product.Stock}.");
-                }
+                var stockError = FindStockError(items);
+                if (stockError != null)
+                    return CheckoutResult.Fail(stockError);
 
                 var cartTotal = ComputeCartTotal(items);
                 var settings = await _db.SiteSettings.FirstOrDefaultAsync(s => s.Id == 1, cancellationToken);

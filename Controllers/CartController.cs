@@ -82,12 +82,13 @@ namespace ShoppingApp.Controllers
                 var guest = _guestCart.Get(HttpContext.Session);
                 var existing = guest.FirstOrDefault(g =>
                     g.ProductId == productId && g.Size == size && g.Color == color);
-                var newQty = (existing?.Quantity ?? 0) + quantity;
-                if (newQty > product.Stock)
+                // Stock is shared across all size/color rows of the same product.
+                var cartQty = guest.Where(g => g.ProductId == productId).Sum(g => g.Quantity);
+                if (cartQty + quantity > product.Stock)
                     return (false, StockMessage(product.Stock), false);
 
                 if (existing != null)
-                    existing.Quantity = newQty;
+                    existing.Quantity += quantity;
                 else
                     guest.Add(new GuestCartItem { ProductId = productId, Quantity = quantity, Size = size, Color = color });
 
@@ -95,14 +96,16 @@ namespace ShoppingApp.Controllers
                 return (true, $"{product.Name} added to cart!", false);
             }
 
-            var dbExisting = _db.CartItems.FirstOrDefault(c =>
-                c.UserId == UserId && c.ProductId == productId && c.Size == size && c.Color == color);
-            var dbNewQty = (dbExisting?.Quantity ?? 0) + quantity;
-            if (dbNewQty > product.Stock)
+            var productCartItems = _db.CartItems
+                .Where(c => c.UserId == UserId && c.ProductId == productId)
+                .ToList();
+            var dbExisting = productCartItems.FirstOrDefault(c => c.Size == size && c.Color == color);
+            var dbCartQty = productCartItems.Sum(c => c.Quantity);
+            if (dbCartQty + quantity > product.Stock)
                 return (false, StockMessage(product.Stock), false);
 
             if (dbExisting != null)
-                dbExisting.Quantity = dbNewQty;
+                dbExisting.Quantity += quantity;
             else
                 _db.CartItems.Add(new CartItem
                 {
@@ -133,7 +136,7 @@ namespace ShoppingApp.Controllers
             if (IsAdmin)
             {
                 TempData["Error"] = "Admins cannot purchase products.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             List<CartItem> items;
@@ -250,7 +253,7 @@ namespace ShoppingApp.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult UpdateQuantity(int cartItemId, int quantity)
         {
-            if (IsAdmin) return RedirectToAction("Index", "Home");
+            if (IsAdmin) return RedirectToAction("Index", "Products");
 
             if (UserId == null)
             {
@@ -264,11 +267,17 @@ namespace ShoppingApp.Controllers
                 }
                 else
                 {
-                    var product = _db.Products.FirstOrDefault(p => p.Id == guest[idx].ProductId);
-                    if (product != null && quantity > product.Stock)
+                    var productId = guest[idx].ProductId;
+                    var product = _db.Products.FirstOrDefault(p => p.Id == productId);
+                    if (product != null)
                     {
-                        TempData["Error"] = $"Not enough stock for \"{product.Name}\". Maximum: {product.Stock}.";
-                        return RedirectToAction("Index");
+                        var otherQty = guest.Where((g, gi) => gi != idx && g.ProductId == productId).Sum(g => g.Quantity);
+                        var maxForRow = Math.Max(0, product.Stock - otherQty);
+                        if (quantity > maxForRow)
+                        {
+                            TempData["Error"] = $"Not enough stock for \"{product.Name}\". Maximum: {maxForRow}.";
+                            return RedirectToAction("Index");
+                        }
                     }
                     guest[idx].Quantity = quantity;
                 }
@@ -286,10 +295,17 @@ namespace ShoppingApp.Controllers
                 return RedirectToAction("Index");
             }
 
-            if (item.Product != null && quantity > item.Product.Stock)
+            if (item.Product != null)
             {
-                TempData["Error"] = $"Not enough stock for \"{item.Product.Name}\". Maximum: {item.Product.Stock}.";
-                return RedirectToAction("Index");
+                var otherQty = _db.CartItems
+                    .Where(c => c.UserId == UserId && c.ProductId == item.ProductId && c.Id != item.Id)
+                    .Sum(c => c.Quantity);
+                var maxForRow = Math.Max(0, item.Product.Stock - otherQty);
+                if (quantity > maxForRow)
+                {
+                    TempData["Error"] = $"Not enough stock for \"{item.Product.Name}\". Maximum: {maxForRow}.";
+                    return RedirectToAction("Index");
+                }
             }
 
             item.Quantity = quantity;
@@ -302,7 +318,7 @@ namespace ShoppingApp.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult Remove(int cartItemId)
         {
-            if (IsAdmin) return RedirectToAction("Index", "Home");
+            if (IsAdmin) return RedirectToAction("Index", "Products");
 
             if (UserId == null)
             {
@@ -326,7 +342,7 @@ namespace ShoppingApp.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult Clear()
         {
-            if (IsAdmin) return RedirectToAction("Index", "Home");
+            if (IsAdmin) return RedirectToAction("Index", "Products");
 
             ClearCartItems();
             TempData["Success"] = "Your cart has been cleared.";

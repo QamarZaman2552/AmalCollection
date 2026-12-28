@@ -80,7 +80,7 @@ namespace ShoppingApp.Controllers
             if (HttpContext.Session.GetString("UserRole") == "admin")
             {
                 TempData["Error"] = "Admins cannot place orders.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             var items = GetCheckoutItems();
@@ -182,7 +182,7 @@ namespace ShoppingApp.Controllers
                 if (IsAjaxRequest)
                     return Json(new { ok = false, message = "Admins cannot place orders." });
                 TempData["Error"] = "Admins cannot place orders.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             var items = GetCheckoutItems();
@@ -236,7 +236,7 @@ namespace ShoppingApp.Controllers
                 if (IsAjaxRequest)
                     return Json(new { ok = false, message = "Admins cannot place orders." });
                 TempData["Error"] = "Admins cannot place orders.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             HttpContext.Session.Remove("CouponCode");
@@ -278,7 +278,21 @@ namespace ShoppingApp.Controllers
             if (HttpContext.Session.GetString("UserRole") == "admin")
             {
                 TempData["Error"] = "Admins cannot place orders.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
+            }
+
+            var settings = _db.SiteSettings.FirstOrDefault(s => s.Id == 1);
+            if (!(settings?.CodEnabled ?? true))
+            {
+                TempData["Error"] = "Cash on Delivery is currently disabled. Please contact support to place an order.";
+                return RedirectToAction("Checkout");
+            }
+
+            var normalizedPayment = (paymentMethod ?? "").Trim();
+            if (!string.Equals(normalizedPayment, "Cash on Delivery", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = "Please select a valid payment method.";
+                return RedirectToAction("Checkout");
             }
 
             var deliveryAddress = BuildDeliveryAddress(firstName, lastName, address, city, postalCode, phone, country);
@@ -316,7 +330,7 @@ namespace ShoppingApp.Controllers
                         phone,
                         email,
                         deliveryAddress,
-                        paymentMethod,
+                        normalizedPayment,
                         guestItems,
                         coupon,
                         cancellationToken);
@@ -390,7 +404,7 @@ namespace ShoppingApp.Controllers
                     await _db.SaveChangesAsync(cancellationToken);
                 }
 
-                var userResult = await _checkout.ProcessAsync(UserId.Value, deliveryAddress, paymentMethod, coupon, cancellationToken);
+                var userResult = await _checkout.ProcessAsync(UserId.Value, deliveryAddress, normalizedPayment, coupon, cancellationToken);
 
                 if (!userResult.Success)
                 {
@@ -574,8 +588,13 @@ namespace ShoppingApp.Controllers
         private static string NormalizePhone(string phone)
         {
             var digits = new string(phone.Where(char.IsDigit).ToArray());
-            if (digits.Length > 10 && digits.StartsWith("92"))
-                digits = "0" + digits[2..];
+            if (digits.StartsWith("0092"))
+                digits = digits[4..];
+            else if (digits.Length > 10 && digits.StartsWith("92"))
+                digits = digits[2..];
+            // 3001234567 and 03001234567 are the same local mobile number.
+            if (digits.StartsWith("3") && digits.Length == 10)
+                digits = "0" + digits;
             return digits;
         }
 
@@ -656,7 +675,8 @@ namespace ShoppingApp.Controllers
             {
                 var existing = cartItems.FirstOrDefault(c =>
                     c.ProductId == product.Id && c.Size == size && c.Color == color);
-                var room = product.Stock - (existing?.Quantity ?? 0);
+                var productQty = cartItems.Where(c => c.ProductId == product.Id).Sum(c => c.Quantity);
+                var room = product.Stock - productQty;
                 if (room <= 0)
                 {
                     skippedItems++;
@@ -696,7 +716,8 @@ namespace ShoppingApp.Controllers
             {
                 var existing = guest.FirstOrDefault(g =>
                     g.ProductId == product.Id && g.Size == size && g.Color == color);
-                var room = product.Stock - (existing?.Quantity ?? 0);
+                var productQty = guest.Where(g => g.ProductId == product.Id).Sum(g => g.Quantity);
+                var room = product.Stock - productQty;
                 if (room <= 0)
                 {
                     skippedItems++;

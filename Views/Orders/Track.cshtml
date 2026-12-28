@@ -41,11 +41,11 @@
                 {
                     <div class="otc-item">
                         <img src="@ImageUrl.Src(item.Product?.ImagePath, 160)"
-                             alt="@item.Product?.Name"
+                             alt="@(item.Product?.Name ?? "Deleted product")"
                              loading="lazy" decoding="async"
                              onerror="this.src='/images/placeholder.jpg'" />
                         <div class="otc-item-info">
-                            <div class="otc-item-name">@item.Product?.Name</div>
+                            <div class="otc-item-name">@(item.Product?.Name ?? "Deleted product")</div>
                             <div class="otc-item-qty">
                                 Qty: @item.Quantity
                                 @if (!string.IsNullOrEmpty(item.Size)) { <span> · Size: @item.Size</span> }

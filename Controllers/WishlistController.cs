@@ -54,7 +54,7 @@ namespace ShoppingApp.Controllers
             if (IsAdmin)
             {
                 TempData["Error"] = "Admins do not use the wishlist.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             if (UserId == null)
@@ -162,6 +162,12 @@ namespace ShoppingApp.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult Remove(int productId)
         {
+            if (IsAdmin)
+            {
+                TempData["Error"] = "Admins do not use the wishlist.";
+                return RedirectToAction("Index", "Products");
+            }
+
             if (UserId == null)
             {
                 var guest = _guestWish.Get(HttpContext.Session);
@@ -186,7 +192,7 @@ namespace ShoppingApp.Controllers
             if (IsAdmin)
             {
                 TempData["Error"] = "Admins do not use the wishlist.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             var ids = (productIds ?? Array.Empty<int>()).Where(i => i > 0).Distinct().ToList();
@@ -228,7 +234,7 @@ namespace ShoppingApp.Controllers
             if (IsAdmin)
             {
                 TempData["Error"] = "Admins do not use the wishlist.";
-                return RedirectToAction("Index", "Home");
+                return RedirectToAction("Index", "Products");
             }
 
             var ids = (productIds ?? Array.Empty<int>()).Where(i => i > 0).Distinct().ToList();
@@ -246,49 +252,58 @@ namespace ShoppingApp.Controllers
                     && string.IsNullOrWhiteSpace(p.Sizes)
                     && string.IsNullOrWhiteSpace(p.Colors))
                 .ToList();
-            var needsOptions = products.Count - movable.Count;
+            var needsOptions = products.Count(p => p.Stock > 0 &&
+                (!string.IsNullOrWhiteSpace(p.Sizes) || !string.IsNullOrWhiteSpace(p.Colors)));
+            var outOfStock = products.Count(p => p.Stock <= 0);
 
             if (movable.Count == 0)
             {
                 TempData["Error"] = needsOptions > 0
                     ? "Those items need a size or colour — open each one to choose."
-                    : "The selected items are out of stock.";
+                    : outOfStock > 0
+                        ? "The selected items are out of stock."
+                        : "Those items are no longer available.";
                 return RedirectToAction("Index");
             }
+
+            var movedIds = new HashSet<int>();
+            var cartCapped = 0;
 
             if (UserId == null)
             {
                 var guestCart = _guestCart.Get(HttpContext.Session);
                 foreach (var p in movable)
                 {
-                    var existing = guestCart.FirstOrDefault(g => g.ProductId == p.Id);
-                    if (existing != null)
-                    {
-                        if (existing.Quantity < p.Stock) existing.Quantity++;
-                    }
-                    else
-                    {
-                        guestCart.Add(new GuestCartItem { ProductId = p.Id, Quantity = 1, Size = "", Color = "" });
-                    }
-                }
-                _guestCart.Save(HttpContext.Session, guestCart);
+                    var cartQty = guestCart.Where(g => g.ProductId == p.Id).Sum(g => g.Quantity);
+                    if (cartQty >= p.Stock) { cartCapped++; continue; }
 
-                var movedIds = movable.Select(p => p.Id).ToHashSet();
-                var guestWish = _guestWish.Get(HttpContext.Session);
-                guestWish.RemoveAll(movedIds.Contains);
-                _guestWish.Save(HttpContext.Session, guestWish);
+                    var existing = guestCart.FirstOrDefault(g => g.ProductId == p.Id);
+                    if (existing != null) existing.Quantity++;
+                    else guestCart.Add(new GuestCartItem { ProductId = p.Id, Quantity = 1, Size = "", Color = "" });
+                    movedIds.Add(p.Id);
+                }
+
+                if (movedIds.Count > 0)
+                {
+                    _guestCart.Save(HttpContext.Session, guestCart);
+                    var guestWish = _guestWish.Get(HttpContext.Session);
+                    guestWish.RemoveAll(movedIds.Contains);
+                    _guestWish.Save(HttpContext.Session, guestWish);
+                }
             }
             else
             {
                 var uid = UserId.Value;
                 foreach (var p in movable)
                 {
+                    var cartQty = _db.CartItems
+                        .Where(c => c.UserId == uid && c.ProductId == p.Id)
+                        .Sum(c => c.Quantity);
+                    if (cartQty >= p.Stock) { cartCapped++; continue; }
+
                     var cartItem = _db.CartItems.FirstOrDefault(c =>
                         c.UserId == uid && c.ProductId == p.Id && c.Size == "" && c.Color == "");
-                    if (cartItem != null)
-                    {
-                        if (cartItem.Quantity < p.Stock) cartItem.Quantity++;
-                    }
+                    if (cartItem != null) cartItem.Quantity++;
                     else
                     {
                         _db.CartItems.Add(new CartItem
@@ -300,23 +315,41 @@ namespace ShoppingApp.Controllers
                             Color = ""
                         });
                     }
+                    movedIds.Add(p.Id);
                 }
 
-                var movedIds = movable.Select(p => p.Id).ToHashSet();
-                var wish = _db.WishlistItems
-                    .Where(w => w.UserId == uid && movedIds.Contains(w.ProductId))
-                    .ToList();
-                _db.WishlistItems.RemoveRange(wish);
-                _db.SaveChanges();
+                if (movedIds.Count > 0)
+                {
+                    var wish = _db.WishlistItems
+                        .Where(w => w.UserId == uid && movedIds.Contains(w.ProductId))
+                        .ToList();
+                    _db.WishlistItems.RemoveRange(wish);
+                    _db.SaveChanges();
+                }
             }
 
-            TempData["Success"] = movable.Count == 1
+            if (movedIds.Count == 0)
+            {
+                TempData["Error"] = "These items are already at the maximum available stock in your cart.";
+                return RedirectToAction("Index");
+            }
+
+            TempData["Success"] = movedIds.Count == 1
                 ? "1 item moved to your cart."
-                : $"{movable.Count} items moved to your cart.";
+                : $"{movedIds.Count} items moved to your cart.";
+
+            var stayed = new List<string>();
             if (needsOptions > 0)
-                TempData["Error"] = needsOptions == 1
-                    ? "1 item needs a size or colour, so it stayed in your wishlist."
-                    : $"{needsOptions} items need a size or colour, so they stayed in your wishlist.";
+                stayed.Add(needsOptions == 1 ? "1 needs a size or colour" : $"{needsOptions} need a size or colour");
+            if (outOfStock > 0)
+                stayed.Add(outOfStock == 1 ? "1 is out of stock" : $"{outOfStock} are out of stock");
+            if (cartCapped > 0)
+                stayed.Add(cartCapped == 1
+                    ? "1 is already at the maximum stock in your cart"
+                    : $"{cartCapped} are already at the maximum stock in your cart");
+            if (stayed.Count > 0)
+                TempData["Error"] = string.Join("; ", stayed) + " — " +
+                    (needsOptions + outOfStock + cartCapped == 1 ? "it stayed" : "they stayed") + " in your wishlist.";
 
             return RedirectToAction("Index", "Cart");
         }
@@ -324,7 +357,14 @@ namespace ShoppingApp.Controllers
         // ─── Move to Cart ─────────────────────────────────────
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult MoveToCart(int productId)        {
+        public IActionResult MoveToCart(int productId)
+        {
+            if (IsAdmin)
+            {
+                TempData["Error"] = "Admins do not use the wishlist.";
+                return RedirectToAction("Index", "Products");
+            }
+
             var product = _db.Products.FirstOrDefault(p => p.Id == productId);
             if (product == null || product.Stock <= 0)
             {
@@ -343,6 +383,12 @@ namespace ShoppingApp.Controllers
             {
                 var guestWish = _guestWish.Get(HttpContext.Session);
                 var guestCart = _guestCart.Get(HttpContext.Session);
+                var cartQty = guestCart.Where(g => g.ProductId == productId).Sum(g => g.Quantity);
+                if (cartQty >= product.Stock)
+                {
+                    TempData["Error"] = $"Not enough stock for \"{product.Name}\". Maximum: {product.Stock}.";
+                    return RedirectToAction("Index", "Cart");
+                }
                 var existing = guestCart.FirstOrDefault(g => g.ProductId == productId);
                 if (existing != null) existing.Quantity++;
                 else guestCart.Add(new GuestCartItem { ProductId = productId, Quantity = 1, Size = "", Color = "" });
@@ -354,6 +400,15 @@ namespace ShoppingApp.Controllers
             }
 
             var uid = UserId.Value;
+            var currentQty = _db.CartItems
+                .Where(c => c.UserId == uid && c.ProductId == productId)
+                .Sum(c => c.Quantity);
+            if (currentQty >= product.Stock)
+            {
+                TempData["Error"] = $"Not enough stock for \"{product.Name}\". Maximum: {product.Stock}.";
+                return RedirectToAction("Index", "Cart");
+            }
+
             var cartItem = _db.CartItems.FirstOrDefault(c => c.UserId == uid && c.ProductId == productId && c.Size == "" && c.Color == "");
             if (cartItem != null) cartItem.Quantity++;
             else _db.CartItems.Add(new CartItem { UserId = uid, ProductId = productId, Quantity = 1, Size = "", Color = "" });

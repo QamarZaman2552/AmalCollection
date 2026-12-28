@@ -9,7 +9,8 @@ namespace ShoppingApp.Controllers
     public class HomeController : Controller
     {
         private readonly AppDbContext _db;
-        private static readonly Regex SanitizeRegex = new(@"[<>""'&]", RegexOptions.Compiled);
+        // Only strip invalid control characters; Razor encodes HTML on output.
+        private static readonly Regex ControlCharsRegex = new(@"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]", RegexOptions.Compiled);
         private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
 
         public HomeController(AppDbContext db)
@@ -34,10 +35,10 @@ namespace ShoppingApp.Controllers
         [Route("Contact/Submit")]
         public IActionResult SubmitContact(string Name, string Email, string Message)
         {
-            // Sanitize inputs
-            var sanitizedName = SanitizeInput(Name ?? "");
-            var sanitizedEmail = SanitizeInput(Email ?? "");
-            var sanitizedMessage = SanitizeInput(Message ?? "");
+            // Trim and strip control characters (keep newlines/tabs for message formatting)
+            var sanitizedName = CleanInput(Name);
+            var sanitizedEmail = CleanInput(Email);
+            var sanitizedMessage = CleanInput(Message);
 
             // Validate email format
             if (!EmailRegex.IsMatch(sanitizedEmail))
@@ -54,7 +55,7 @@ namespace ShoppingApp.Controllers
             }
 
             // Length limits
-            if (sanitizedName.Length > 100 || sanitizedMessage.Length > 5000)
+            if (sanitizedName.Length > 100 || sanitizedEmail.Length > 254 || sanitizedMessage.Length > 5000)
             {
                 TempData["Error"] = "Input too long.";
                 return RedirectToAction("Contact");
@@ -76,9 +77,9 @@ namespace ShoppingApp.Controllers
             return RedirectToAction("Contact");
         }
 
-        private static string SanitizeInput(string input)
+        private static string CleanInput(string? input)
         {
-            return SanitizeRegex.Replace(input, string.Empty).Trim();
+            return ControlCharsRegex.Replace(input ?? "", string.Empty).Trim();
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

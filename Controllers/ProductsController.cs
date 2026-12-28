@@ -376,9 +376,10 @@ namespace ShoppingApp.Controllers
             ViewBag.UserReviewed = userId.HasValue &&
                 reviews.Any(r => r.UserId == userId.Value);
 
-            // Has the current user purchased this product?
+            // Has the current user purchased this product? (cancelled orders do not count)
             ViewBag.HasPurchased = userId.HasValue && await _db.OrderItems
-                .AnyAsync(oi => oi.ProductId == id && oi.Order != null && oi.Order.UserId == userId.Value);
+                .AnyAsync(oi => oi.ProductId == id && oi.Order != null && oi.Order.UserId == userId.Value
+                    && oi.Order.Status.ToLower() != "cancelled");
 
             return View(product);
         }
@@ -400,9 +401,10 @@ namespace ShoppingApp.Controllers
                 return RedirectToAction("Detail", new { id = productId });
             }
 
-            // Path 1: logged-in buyer (verified via account orders)
+            // Path 1: logged-in buyer (verified via non-cancelled account orders)
             bool hasPurchased = userId.HasValue && _db.OrderItems
-                .Any(oi => oi.ProductId == productId && oi.Order != null && oi.Order.UserId == userId.Value);
+                .Any(oi => oi.ProductId == productId && oi.Order != null && oi.Order.UserId == userId.Value
+                    && oi.Order.Status.ToLower() != "cancelled");
 
             if (hasPurchased)
             {
@@ -413,7 +415,8 @@ namespace ShoppingApp.Controllers
                 }
 
                 var accountOrder = _db.Orders
-                    .Where(o => o.UserId == userId && o.OrderItems.Any(oi => oi.ProductId == productId))
+                    .Where(o => o.UserId == userId && o.Status.ToLower() != "cancelled"
+                        && o.OrderItems.Any(oi => oi.ProductId == productId))
                     .OrderByDescending(o => o.Id)
                     .FirstOrDefault();
 
@@ -453,6 +456,12 @@ namespace ShoppingApp.Controllers
             if (!ContactMatchesOrder(order, contact.Trim()))
             {
                 TempData["Error"] = "The phone or email doesn't match this order.";
+                return RedirectToAction("Detail", new { id = productId });
+            }
+
+            if (IsCancelledStatus(order.Status))
+            {
+                TempData["Error"] = "This order was cancelled, so it cannot be used to verify a review.";
                 return RedirectToAction("Detail", new { id = productId });
             }
 
@@ -499,15 +508,27 @@ namespace ShoppingApp.Controllers
 
         private static bool PhonesEqual(string a, string b)
         {
-            var da = Digits(a);
-            var db = Digits(b);
+            var da = NormalizePhone(a);
+            var db = NormalizePhone(b);
             if (da.Length == 0 || db.Length == 0) return false;
-            if (da == db) return true;
-            // Normalize international format: 923001234567 ↔ 03001234567
-            if (da.Length == 12 && da.StartsWith("92")) da = "0" + da[2..];
-            if (db.Length == 12 && db.StartsWith("92")) db = "0" + db[2..];
             return da == db;
         }
+
+        private static string NormalizePhone(string phone)
+        {
+            var digits = Digits(phone);
+            if (digits.StartsWith("0092"))
+                digits = digits[4..];
+            else if (digits.Length > 10 && digits.StartsWith("92"))
+                digits = digits[2..];
+            // 3001234567 and 03001234567 are the same local mobile number.
+            if (digits.StartsWith("3") && digits.Length == 10)
+                digits = "0" + digits;
+            return digits;
+        }
+
+        private static bool IsCancelledStatus(string? status) =>
+            string.Equals(status?.Trim(), "cancelled", StringComparison.OrdinalIgnoreCase);
 
         private static string Digits(string s) => Regex.Replace(s, @"\D", "");
     }

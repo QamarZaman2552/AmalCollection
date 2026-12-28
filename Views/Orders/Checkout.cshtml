@@ -315,8 +315,7 @@
                         }
                         else
                         {
-                            <div class="checkout-alert checkout-alert-error">Cash on Delivery is currently disabled. Please contact support to place an order.</div>
-                            <input type="hidden" name="paymentMethod" value="Cash on Delivery" />
+                            <div class="checkout-alert checkout-alert-error">Cash on Delivery is currently disabled. Please <a href="/Contact">contact support</a> to place an order.</div>
                         }
                     </section>
 
@@ -329,8 +328,8 @@
                         </label>
                     }
 
-                    <button type="submit" class="btn btn-gold w-100 py-2 co-submit">
-                        <i class="bi bi-bag-check me-1"></i> Place Order · @(codEnabled ? "COD" : "Confirm")
+                    <button type="submit" class="btn btn-gold w-100 py-2 co-submit" @(codEnabled ? "" : "disabled")>
+                        <i class="bi bi-bag-check me-1"></i> @(codEnabled ? "Place Order · COD" : "Ordering Unavailable")
                     </button>
                     <p class="co-terms mt-2 mb-0">
                         By placing your order, you agree to our 7-day exchange policy. No login required, zero hidden fees.
@@ -350,7 +349,7 @@
         <span class="co-mb-label">Total</span>
         <span class="co-mb-price" id="mobileTotal">PKR @grand.ToString("N0")</span>
     </div>
-    <button class="btn btn-gold" type="button" data-guard-proxy data-guard-label="Placing order…" onclick="document.getElementById('guestCheckoutForm').requestSubmit()">
-        <i class="bi bi-bag-check me-1"></i> Place Order
+    <button class="btn btn-gold" type="button" data-guard-proxy data-guard-label="Placing order…" onclick="document.getElementById('guestCheckoutForm').requestSubmit()" @(codEnabled ? "" : "disabled")>
+        <i class="bi bi-bag-check me-1"></i> @(codEnabled ? "Place Order" : "Unavailable")
     </button>
 </div>

@@ -52,9 +52,11 @@ namespace ShoppingApp.Controllers
             // Pending email change (if OTP step is in progress)
             ViewBag.PendingEmail = HttpContext.Session.GetString(PendingEmailKey);
 
-            // Stats
+            // Stats (cancelled orders should not count towards money spent)
             ViewBag.TotalOrders    = _db.Orders.Count(o => o.UserId == UserId);
-            ViewBag.TotalSpent     = _db.Orders.Where(o => o.UserId == UserId).Sum(o => (decimal?)o.TotalAmount) ?? 0;
+            ViewBag.TotalSpent     = _db.Orders
+                .Where(o => o.UserId == UserId && (o.Status == null || o.Status.ToLower() != "cancelled"))
+                .Sum(o => (decimal?)o.TotalAmount) ?? 0;
             ViewBag.WishlistCount  = _db.WishlistItems.Count(w => w.UserId == UserId);
             ViewBag.ReviewCount    = _db.Reviews.Count(r => r.UserId == UserId);
             ViewBag.SavedAddresses = _db.SavedAddresses
