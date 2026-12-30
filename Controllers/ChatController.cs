@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ShoppingApp.Data;
 using ShoppingApp.Models;
 using ShoppingApp.Services;
@@ -30,23 +31,35 @@ namespace ShoppingApp.Controllers
 
             var userId = HttpContext.Session.GetInt32("UserId");
 
-            // Log the incoming query for admin analytics
+            // Create this request's log row once and keep a direct reference to it,
+            // so a same-text query from another visitor can never be overwritten.
+            ChatbotLog? logEntry = null;
             try
             {
-                _db.ChatbotLogs.Add(new ChatbotLog
+                logEntry = new ChatbotLog
                 {
                     UserId = userId,
                     Query = message,
                     Response = "..."
-                });
+                };
+                _db.ChatbotLogs.Add(logEntry);
                 await _db.SaveChangesAsync();
             }
-            catch { /* logging must never break chat */ }
+            catch
+            {
+                if (logEntry != null)
+                {
+                    try { _db.Entry(logEntry).State = EntityState.Detached; } catch { }
+                    logEntry = null;
+                }
+                // logging must never break chat
+            }
 
+            string reply;
             try
             {
                 var siteContext = await _siteContext.BuildSiteContextAsync(message);
-                var reply = await _geminiService.GetReplyAsync(message, siteContext);
+                reply = await _geminiService.GetReplyAsync(message, siteContext);
 
                 // If Gemini returned an error-ish/empty reply, fall back to rule-based
                 if (string.IsNullOrWhiteSpace(reply) ||
@@ -61,28 +74,28 @@ namespace ShoppingApp.Controllers
                     reply == "I received a response but couldn't process it. Please try again." ||
                     reply == "Please type a message.")
                 {
-                    reply = _fallback.GetResponse(message, userId);
+                    // ChatController owns logging for this request, so suppress the
+                    // fallback service's own log row and avoid duplicate entries.
+                    reply = _fallback.GetResponse(message, userId, log: false);
                 }
-
-                // Update the log with the final response
-                try
-                {
-                    var lastLog = _db.ChatbotLogs.OrderByDescending(l => l.Id).FirstOrDefault(l => l.Query == message);
-                    if (lastLog != null)
-                    {
-                        lastLog.Response = reply;
-                        await _db.SaveChangesAsync();
-                    }
-                }
-                catch { /* best effort */ }
-
-                return Json(new { reply });
             }
             catch (Exception)
             {
-                var reply = _fallback.GetResponse(message, userId);
-                return Json(new { reply });
+                reply = _fallback.GetResponse(message, userId, log: false);
             }
+
+            // Update this request's own log with the final reply (Gemini or fallback).
+            if (logEntry != null)
+            {
+                try
+                {
+                    logEntry.Response = reply;
+                    await _db.SaveChangesAsync();
+                }
+                catch { /* best effort */ }
+            }
+
+            return Json(new { reply });
         }
     }
 }

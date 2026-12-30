@@ -16,7 +16,7 @@ namespace ShoppingApp.Services
             _db = db;
         }
 
-        public string GetResponse(string message, int? userId)
+        public string GetResponse(string message, int? userId, bool log = true)
         {
             if (string.IsNullOrWhiteSpace(message))
                 return "Please provide a message.";
@@ -26,7 +26,8 @@ namespace ShoppingApp.Services
                 return "I can't process that request. Please try a different query.";
 
             string reply = ProcessIntent(sanitized.Trim().ToLowerInvariant(), userId);
-            LogChat(userId, sanitized, reply);
+            if (log)
+                LogChat(userId, sanitized, reply);
             return reply;
         }
 
