@@ -212,6 +212,7 @@ if (googleAuth.Enabled)
 
 // Application Services
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<GuestAccountMergeService>();
 builder.Services.AddScoped<CheckoutService>();
 builder.Services.AddScoped<CouponService>();
 builder.Services.AddScoped<ChatbotService>();

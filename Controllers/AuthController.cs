@@ -18,17 +18,26 @@ namespace ShoppingApp.Controllers
         private readonly IEmailSender _emailSender;
         private readonly EmailSettings _emailSettings;
         private readonly GoogleAuthOptions _googleAuth;
+        private readonly GuestCartService _guestCart;
+        private readonly GuestWishlistService _guestWishlist;
+        private readonly GuestAccountMergeService _guestMerge;
 
         public AuthController(
             AuthService auth,
             IEmailSender emailSender,
             EmailSettings emailSettings,
-            GoogleAuthOptions googleAuth)
+            GoogleAuthOptions googleAuth,
+            GuestCartService guestCart,
+            GuestWishlistService guestWishlist,
+            GuestAccountMergeService guestMerge)
         {
             _auth = auth;
             _emailSender = emailSender;
             _emailSettings = emailSettings;
             _googleAuth = googleAuth;
+            _guestCart = guestCart;
+            _guestWishlist = guestWishlist;
+            _guestMerge = guestMerge;
         }
 
         private string SiteUrl =>
@@ -93,7 +102,7 @@ namespace ShoppingApp.Controllers
                 }
             }
 
-            SignInUser(user);
+            await SignInUserAsync(user);
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
@@ -117,7 +126,7 @@ namespace ShoppingApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Login(string email, string password, string? returnUrl = null)
+        public async Task<IActionResult> Login(string email, string password, string? returnUrl = null)
         {
             ViewBag.ReturnUrl = returnUrl;
 
@@ -167,7 +176,7 @@ namespace ShoppingApp.Controllers
             // Success - clear lockout tracking and old session data
             HttpContext.Session.Remove(lockoutKey);
             HttpContext.Session.Remove(attemptKey);
-            SignInUser(user);
+            await SignInUserAsync(user);
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
@@ -292,7 +301,7 @@ namespace ShoppingApp.Controllers
                 return RedirectToAction(nameof(LinkGoogle));
             }
 
-            SignInUser(outcome.User);
+            await SignInUserAsync(outcome.User);
             return RedirectAfterLogin(returnUrl, outcome.User);
         }
 
@@ -366,7 +375,7 @@ namespace ShoppingApp.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [EnableRateLimiting("AuthPolicy")]
-        public IActionResult LinkGoogle(string password)
+        public async Task<IActionResult> LinkGoogle(string password)
         {
             var pending = ReadPendingGoogleLink();
             if (pending == null)
@@ -407,7 +416,7 @@ namespace ShoppingApp.Controllers
             }
 
             ClearPendingGoogleLink();
-            SignInUser(user);
+            await SignInUserAsync(user);
             return RedirectAfterLogin(pending.ReturnUrl, user);
         }
 
@@ -571,8 +580,29 @@ namespace ShoppingApp.Controllers
         }
 
         // ─── Auth helpers ───────────────────────────────────────
-        private void SignInUser(User user)
+        private async Task SignInUserAsync(User user)
         {
+            var guestCart = _guestCart.Get(HttpContext.Session);
+            var guestWishlist = _guestWishlist.Get(HttpContext.Session);
+
+            if (user.Role != "admin" && (guestCart.Count > 0 || guestWishlist.Count > 0))
+            {
+                try
+                {
+                    var (cartAdded, wishlistAdded) = await _guestMerge.MergeAsync(user.Id, guestCart, guestWishlist);
+                    if (cartAdded > 0 && wishlistAdded > 0)
+                        TempData["Success"] = "Your guest cart and wishlist were saved to your account.";
+                    else if (cartAdded > 0)
+                        TempData["Success"] = "Your guest cart was saved to your account.";
+                    else if (wishlistAdded > 0)
+                        TempData["Success"] = "Your guest wishlist was saved to your account.";
+                }
+                catch
+                {
+                    // A merge problem must never block an otherwise successful sign-in.
+                }
+            }
+
             HttpContext.Session.Clear();
             HttpContext.Session.SetInt32("UserId", user.Id);
             HttpContext.Session.SetString("UserName", user.FullName);
