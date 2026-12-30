@@ -534,7 +534,6 @@ namespace ShoppingApp.Controllers
                 return RedirectToAction("ForgotPassword", new { returnUrl });
 
             var userId = Convert.ToInt32(userIdObj);
-            TempData.Keep("ResetUserId");
 
             if (newPassword != confirmPassword)
             {
@@ -574,6 +573,11 @@ namespace ShoppingApp.Controllers
             {
                 // Do not block user flow if email provider is down.
             }
+
+            // Verification is complete: clear the reset state so the form
+            // cannot be replayed without requesting and verifying a new OTP.
+            TempData.Remove("ResetUserId");
+            TempData.Remove("ResetEmail");
 
             TempData["Success"] = "Password updated. You can sign in now.";
             return RedirectToAction("Login", new { returnUrl });
