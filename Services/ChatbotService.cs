@@ -44,29 +44,29 @@ namespace ShoppingApp.Services
         private string ProcessIntent(string msg, int? userId)
         {
             // --- CASUAL CONVERSATION ---
-            if (ContainsAny(msg, "kaisa hai", "kya haal", "how are you", "how r u", "how do you do"))
+            if (ContainsAnyWord(msg, "kaisa hai", "kya haal", "how are you", "how r u", "how do you do"))
                 return "I'm doing great, thanks for asking! 😊 How can I assist you?";
 
-            if (ContainsAny(msg, "hi", "hello", "hey", "salam", "assalam o alaikum", "assalam"))
+            if (ContainsAnyWord(msg, "hi", "hello", "hey", "salam", "assalam o alaikum", "assalam", "assalamualaikum"))
                 return "Hey there! 👋 How can I help you today?";
 
-            if (ContainsAny(msg, "fine", "good", "great", "alright"))
+            if (ContainsAnyWord(msg, "fine", "good", "great", "alright"))
                 return "Glad to hear that! 😊 How can I help you today?";
 
-            if (ContainsAny(msg, "thank", "thanks", "shukriya", "jazakallah"))
+            if (ContainsAnyWord(msg, "thank", "thanks", "thankyou", "shukriya", "jazakallah"))
                 return "You're welcome! 😊 Anything else I can help with?";
 
-            if (ContainsAny(msg, "bye", "goodbye", "khuda hafiz", "allah hafiz", "see ya"))
+            if (ContainsAnyWord(msg, "bye", "goodbye", "khuda hafiz", "allah hafiz", "see ya"))
                 return "Take care! Visit again anytime. 👋";
 
-            if (ContainsAny(msg, "what can you do", "help", "what do you do", "who are you"))
+            if (ContainsAnyWord(msg, "what can you do", "help", "what do you do", "who are you"))
                 return "I can show you products, prices, compare items, and give recommendations — but only from our store catalog. How can I assist you?";
 
-            if (ContainsAny(msg, "yes", "no", "ok", "okay"))
+            if (ContainsAnyWord(msg, "yes", "no", "ok", "okay"))
                 return "Got it! Let me know if you need help finding any products from our catalog. 😊";
 
             // --- CONTACT / SUPPORT ---
-            if (ContainsAny(msg, "contact", "support", "admin", "reach", "email", "phone", "call", "help me contact"))
+            if (ContainsAnyWord(msg, "contact", "support", "admin", "reach", "email", "phone", "call", "help me contact"))
             {
                 var settings = _db.SiteSettings.FirstOrDefault(s => s.Id == 1);
                 var phone = settings?.ContactPhone ?? "0321-6068091";
@@ -112,7 +112,7 @@ namespace ShoppingApp.Services
             }
 
             // --- LIST QUERIES ---
-            if (ContainsAny(msg, "show all", "all products", "catalog", "list all", "everything"))
+            if (ContainsAnyWord(msg, "show all", "all products", "catalog", "catalogue", "list all", "everything"))
             {
                 var allProds = _db.Products.Where(p => p.Stock > 0).Take(10).ToList();
                 if (!allProds.Any()) return "Sorry, we don't have any products available in our store right now. 😔";
@@ -121,7 +121,7 @@ namespace ShoppingApp.Services
             }
 
             // --- BUDGET/PREMIUM ---
-            if (ContainsAny(msg, "cheapest", "sasta", "budget", "lowest", "cheap", "affordable"))
+            if (ContainsAnyWord(msg, "cheapest", "cheaper", "sasta", "budget", "lowest", "cheap", "affordable"))
             {
                 var budgetProds = _db.Products.Where(p => p.Stock > 0).OrderBy(p => p.Price).Take(3).ToList();
                 if (!budgetProds.Any()) return "Sorry, we don't have that product available in our store right now. 😔";
@@ -129,7 +129,7 @@ namespace ShoppingApp.Services
                 return $"Here are our 3 most budget-friendly options:\n\n{list}";
             }
 
-            if (ContainsAny(msg, "expensive", "premium", "top", "highest", "mahanga", "best"))
+            if (ContainsAnyWord(msg, "expensive", "premium", "top", "highest", "mahanga", "best"))
             {
                 var premiumProds = _db.Products.Where(p => p.Stock > 0).OrderByDescending(p => p.Price).Take(3).ToList();
                 if (!premiumProds.Any()) return "Sorry, we don't have that product available in our store right now. 😔";
@@ -138,7 +138,7 @@ namespace ShoppingApp.Services
             }
 
             // --- NEW / LATEST ---
-            if (ContainsAny(msg, "new", "latest", "recent", "newest", "fresh", "arrival"))
+            if (ContainsAnyWord(msg, "new", "latest", "recent", "recently", "newest", "fresh", "arrival", "arrivals"))
             {
                 var newProds = _db.Products.Where(p => p.Stock > 0).OrderByDescending(p => p.CreatedAt).Take(5).ToList();
                 if (!newProds.Any()) return "Sorry, we don't have any new products right now. 😔";
@@ -147,15 +147,15 @@ namespace ShoppingApp.Services
             }
 
             // --- COMPARE ---
-            if (ContainsAny(msg, "compare", "vs ", "versus"))
+            if (ContainsAnyWord(msg, "compare", "vs", "versus"))
                 return "To compare items, please provide the exact names of the two products. I'll find them from our catalog! ⚖️";
 
             // --- RECOMMEND ---
-            if (ContainsAny(msg, "recommend", "suggest", "which one"))
+            if (ContainsAnyWord(msg, "recommend", "recommendation", "recommendations", "suggest", "suggestion", "suggestions", "which one"))
                 return "I'd love to help! What is your budget and what are you looking for? I'll suggest the best match from our catalog. 🛒";
 
             // --- VAGUE PRODUCT QUERY ---
-            if (ContainsAny(msg, "product details", "show details", "product info", "details", "show me detail"))
+            if (ContainsAnyWord(msg, "product details", "show details", "product info", "details", "show me detail"))
                 return "Please tell me the specific product name you'd like details for, or type 'show all' to see our full catalog! 🛍️";
 
             // --- SPECIFIC PRODUCT (show ONLY one exact match) ---
@@ -209,9 +209,6 @@ namespace ShoppingApp.Services
             if (!userId.HasValue) return;
             _lastProductId[userId.Value] = productId;
         }
-
-        private static bool ContainsAny(string msg, params string[] keywords)
-            => keywords.Any(k => msg.Contains(k));
 
         private static bool ContainsAnyWord(string msg, params string[] keywords)
             => keywords.Any(k => Regex.IsMatch(msg, $@"\b{Regex.Escape(k)}\b", RegexOptions.IgnoreCase));
